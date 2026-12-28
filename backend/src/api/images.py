@@ -25,16 +25,16 @@ router = APIRouter(prefix="/images", tags=["images"])
 
 MODEL = "@cf/black-forest-labs/flux-1-schnell"          # from a description only (~40 neurons)
 REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"     # sees the user's attached picture (~110 neurons)
-REF = "REF:"  # the chat model starts the description with this to build on the attached picture
+REF = "REF:"  # older instructions asked the model to prefix this; stripped if it still does
 
 INSTRUCTIONS = """
 
 Images: you can create pictures (they are kept for 24 hours, then deleted; tell the user to download ones they want to keep). When the user asks you to draw, make or generate an image, reply in one short
 line and end with: [[image: <a detailed English description of the picture>]]
-If the picture should be based on an image the user attached in this chat (same subject, new background, new style),
-start the description with REF: and describe what to keep and what to change, e.g.
-[[image: REF: keep the logo exactly as it is, replace the background with a soft glowing purple and blue 3D landscape]]
-The result is a new picture made from theirs, not an edit of the file: small text and logos may come out slightly different.
+If the user attached an image in this chat, the picture is made from their latest attached image: describe what to
+keep and what to change, e.g. [[image: keep the logo exactly as it is, replace the background with a soft glowing
+purple and blue 3D landscape]]. The result is a new picture made from theirs, not an edit of the file: small text and
+logos may come out slightly different. For an unrelated picture, suggest a new chat.
 One image per reply. You cannot create videos; say so if asked."""
 
 
@@ -158,12 +158,10 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
     if await _stored_mb(db) >= settings.zerx_image_storage_mb:
         return "\n\n_(ZERX's image storage is full, so it can't create new images right now.)_"
     note = ""
-    reference = None
     if prompt.lstrip().upper().startswith(REF):
         prompt = prompt.lstrip()[len(REF):].strip()
-        reference = await _latest_upload(db, user_id, conversation_id)
-        if reference is None:
-            note = "\n\n_(I couldn't find your picture in this chat, so this one is drawn from the description.)_"
+    # ponytail: any picture attached in this chat steers every image after it; a new chat starts clean
+    reference = await _latest_upload(db, user_id, conversation_id)
     try:
         if reference is not None:
             try:

@@ -125,7 +125,7 @@ async def test_image_upload_without_r2_reaches_model_and_expires(client, gw, mon
 
 
 async def test_image_from_attached_picture(client, gw, monkeypatch):
-    """REF: builds on the user's attached picture with FLUX.2 klein; falls back to text if that fails."""
+    """A picture attached in the chat goes to FLUX.2 klein; falls back to text if that fails."""
     setup, fakes = gw
     setup(eligible=[entry("p2::sees", "p2", caps=("general", "vision"))])
     monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
@@ -145,7 +145,7 @@ async def test_image_from_attached_picture(client, gw, monkeypatch):
     monkeypatch.setattr(images, "_generate", fake_text)
     h = await _new_user(client)
     att = (await upload(client, h, name="logo.jpg", data=JPEG, ctype="image/jpeg")).json()["attachment"]
-    fakes["p2"].outcomes = ["Done[[image: REF: keep the logo, new purple background]]"] * 2
+    fakes["p2"].outcomes = ["Done[[image: keep the logo, new purple background]]"] * 2  # no REF: needed
     r = await client.post("/api/chat/stream", headers=h, json={"message": "new background", "attachment_ids": [att["id"]]})
     assert calls == [("ref", "keep the logo, new purple background", JPEG)] and "/api/images/" in r.text
     conv = int(r.text.split('"conversation_id": ')[1].split(",")[0].split("}")[0])
