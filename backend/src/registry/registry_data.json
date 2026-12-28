@@ -3,10 +3,56 @@
   "last_updated": "2025-01-28",
   "models": [
     {
-      "id": "workersai::@cf/qwen/qwen3-30b-a3b-fp8",
+      "id": "workersai::@cf/google/gemma-4-26b-a4b-it",
       "provider": "workersai",
-      "model_id": "@cf/qwen/qwen3-30b-a3b-fp8",
-      "display_name": "Qwen3 30B A3B",
+      "model_id": "@cf/google/gemma-4-26b-a4b-it",
+      "display_name": "Gemma 4 26B A4B",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": [
+        "general",
+        "coding"
+      ],
+      "context_window": 32768,
+      "max_output_tokens": 4096,
+      "modalities": [
+        "text"
+      ],
+      "routing_weight": 1.0,
+      "priority": 1,
+      "quota": {
+        "note": "9,091 / 27,273 neurons per M in/out tokens. Fast (4B active)."
+      },
+      "admin_notes": "Cloudflare Workers AI; activated by discovery while Cloudflare lists it."
+    },
+    {
+      "id": "workersai::@cf/zai-org/glm-4.7-flash",
+      "provider": "workersai",
+      "model_id": "@cf/zai-org/glm-4.7-flash",
+      "display_name": "GLM 4.7 Flash",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": [
+        "general",
+        "coding"
+      ],
+      "context_window": 32768,
+      "max_output_tokens": 4096,
+      "modalities": [
+        "text"
+      ],
+      "routing_weight": 1.0,
+      "priority": 2,
+      "quota": {
+        "note": "5,500 / 36,400 neurons per M in/out tokens. Fast."
+      },
+      "admin_notes": "Cloudflare Workers AI; activated by discovery while Cloudflare lists it."
+    },
+    {
+      "id": "workersai::@cf/openai/gpt-oss-20b",
+      "provider": "workersai",
+      "model_id": "@cf/openai/gpt-oss-20b",
+      "display_name": "GPT-OSS 20B",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
       "capabilities": [
@@ -20,31 +66,9 @@
         "text"
       ],
       "routing_weight": 1.0,
-      "priority": 1,
+      "priority": 3,
       "quota": {
-        "note": "4,625 / 30,475 neurons per M in/out tokens. Fast (3B active)."
-      },
-      "admin_notes": "Cloudflare Workers AI; activated by discovery while Cloudflare lists it."
-    },
-    {
-      "id": "workersai::@cf/meta/llama-3.2-3b-instruct",
-      "provider": "workersai",
-      "model_id": "@cf/meta/llama-3.2-3b-instruct",
-      "display_name": "Llama 3.2 3B",
-      "status": "pending_verification",
-      "free_status": "RECURRING_FREE_TIER",
-      "capabilities": [
-        "general"
-      ],
-      "context_window": 32768,
-      "max_output_tokens": 2048,
-      "modalities": [
-        "text"
-      ],
-      "routing_weight": 1.0,
-      "priority": 2,
-      "quota": {
-        "note": "4,625 / 30,475 neurons per M in/out tokens. Fast."
+        "note": "18,182 / 27,273 neurons per M in/out tokens."
       },
       "admin_notes": "Cloudflare Workers AI; activated by discovery while Cloudflare lists it."
     },
@@ -68,7 +92,7 @@
         "text"
       ],
       "routing_weight": 1.0,
-      "priority": 3,
+      "priority": 4,
       "quota": {
         "note": "40,909 / 290,909 neurons per M in/out tokens. Costly: last resort."
       },

@@ -19,13 +19,13 @@ def _adapter(result):
 
 async def test_discovery_activates_listed_and_retires_missing(fresh_registry):
     found = await _adapter([
-        {"name": "@cf/qwen/qwen3-30b-a3b-fp8", "properties": [{"property_id": "context_window", "value": "32000"}]},
+        {"name": "@cf/google/gemma-4-26b-a4b-it", "properties": [{"property_id": "context_window", "value": "32000"}]},
         {"name": "@cf/qwen/qwen3.8-27b", "properties": [{"property_id": "function_calling", "value": "true"}]},
         {"id": "no-name"}, "junk",
     ]).list_models()
-    assert [d.model_id for d in found] == ["@cf/qwen/qwen3-30b-a3b-fp8", "@cf/qwen/qwen3.8-27b"]
+    assert [d.model_id for d in found] == ["@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3.8-27b"]
     assert found[0].context_window == 32000 and found[1].capabilities == ["tool_calling"]
 
     apply_discovery("workersai", found, auto_add=True)
-    assert get_model("workersai::@cf/qwen/qwen3-30b-a3b-fp8").is_eligible_for_routing
-    assert not get_model("workersai::@cf/meta/llama-3.2-3b-instruct").is_eligible_for_routing  # not listed → retired
+    assert get_model("workersai::@cf/google/gemma-4-26b-a4b-it").is_eligible_for_routing
+    assert not get_model("workersai::@cf/zai-org/glm-4.7-flash").is_eligible_for_routing  # not listed → retired
