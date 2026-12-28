@@ -86,13 +86,18 @@ git push -u origin main
      instance doesn't need it.
 
 **What happens to the database on first deploy.** On startup the backend runs `alembic upgrade head`, which
-applies three migrations to the empty database:
+applies these migrations to the empty database:
 
 | Migration | Changes |
 |---|---|
 | `0001` | Creates `users`, `refresh_tokens`, `conversations`, `messages`, `usage_records` |
 | `0002` | Creates `attachments` and `api_tokens` |
 | `0003` | Creates `models`, the registry, seeded once from `registry_data.json` |
+| `0004` | Creates `provider_connections` (users' own AI keys, encrypted) |
+| `0005` | Adds `users.google_sub` (Sign in with Google) |
+| `0006` | Adds `provider_connections.model_id` (the model a user picked for their key) |
+| `0007` | Creates `user_memories` |
+| `0008` | Creates `scheduled_tasks` |
 
 Nothing is dropped or rewritten. On later deploys only new migrations run. Each migration runs in a transaction
 on Postgres, so a failed one rolls back.
@@ -127,6 +132,24 @@ on Postgres, so a failed one rolls back.
 4. Deploy. Pages picks up `frontend/functions/api/[[path]].js` automatically as the `/api/*` proxy.
 5. In **Settings → Functions**, if offered, set the daily-limit behaviour to **fail closed**, so an exhausted
    quota returns an error rather than bypassing the proxy.
+
+## 5b. Optional: image creation (Cloudflare Workers AI)
+
+1. Cloudflare dashboard → copy your **Account ID** (right side of the account home, or Workers & Pages → Overview).
+2. **My Profile → API Tokens → Create Token → "Workers AI" template** → limit it to your account → Create.
+3. Render → `zerx-backend` → Environment: set `ZERX_CLOUDFLARE_ACCOUNT_ID` and `ZERX_CLOUDFLARE_API_TOKEN`.
+   Images are stored in R2, so step 7 is needed too.
+
+The Workers Free plan allows 10,000 neurons a day (reset 00:00 UTC); past that, requests fail instead of
+billing. ZERX caps images at `ZERX_USER_MAX_IMAGES_PER_DAY` (5) per user and
+`ZERX_PLATFORM_MAX_IMAGES_PER_DAY` (100) in total, about 60 neurons each.
+
+## 5c. Optional: wake the server for scheduled tasks
+
+A free Render instance sleeps after 15 minutes without requests, and sleeping instances run no tasks. Point a
+free external cron at `POST https://<backend>/api/tasks/tick` with header `X-Cron-Secret: <ZERX_CRON_SECRET>`
+(Render generates it; copy it from the Environment tab) every 15–30 minutes. Tasks then run up to that late.
+More often keeps Neon's compute awake longer and spends its 100 CU-hours/month faster.
 
 ## 6. Billing safety nets
 

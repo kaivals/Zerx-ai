@@ -40,6 +40,16 @@ services:
         sync: false
       - key: ZERX_GEMINI_API_KEY
         sync: false
+      # Image creation: Cloudflare Workers AI (free 10,000 neurons/day). Token from the "Workers AI" template.
+      - key: ZERX_CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: ZERX_CLOUDFLARE_API_TOKEN
+        sync: false
+      # Lets a free external cron wake the sleeping free instance so scheduled tasks run (POST /api/tasks/tick).
+      - key: ZERX_CRON_SECRET
+        generateValue: true
+      - key: ZERX_PUBLIC_URL             # your Pages URL, for Google sign-in redirects
+        sync: false
       - key: ZERX_R2_ACCOUNT_ID
         sync: false
       - key: ZERX_R2_ACCESS_KEY_ID

@@ -94,6 +94,7 @@ async def create(db: AsyncSession, user_id: int, title: str, prompt: str, first_
                          interval_minutes=interval, timezone=tz, next_run_at=max(next_run, now))
     db.add(task)
     await db.flush()
+    wake()
     return task
 
 
@@ -192,13 +193,33 @@ async def run_due() -> int:
     return len(claimed)
 
 
-async def run_tasks_forever(every: float = 60) -> None:
+_wake = asyncio.Event()
+
+
+def wake() -> None:
+    """A task was added or resumed: recompute when the loop next needs to look."""
+    _wake.set()
+
+
+async def run_tasks_forever() -> None:
+    """Sleeps until the next task is due (or a task changes), at most zerx_task_check_seconds, so the
+    database is not queried every minute: Neon's free compute can then scale to zero between checks."""
     while True:
+        delay = settings.zerx_task_check_seconds
         try:
             await run_due()
+            async with AsyncSessionLocal() as db:
+                nxt = (await db.execute(select(func.min(ScheduledTask.next_run_at))
+                                        .where(ScheduledTask.enabled))).scalar_one()
+            if nxt:
+                delay = min(delay, max(5.0, (nxt - now_utc()).total_seconds()))
         except Exception:
             logger.exception("Scheduled task loop error")
-        await asyncio.sleep(every)
+        _wake.clear()
+        try:
+            await asyncio.wait_for(_wake.wait(), delay)
+        except asyncio.TimeoutError:
+            pass
 
 
 # ─── API ─────────────────────────────────────────────────────────────────────
@@ -251,6 +272,7 @@ async def pause_or_resume(task_id: int, body: TaskPatch, db: AsyncSession = Depe
             t.next_run_at += timedelta(minutes=t.interval_minutes)
     t.enabled = body.enabled
     await db.commit()
+    wake()
     return out(t)
 
 

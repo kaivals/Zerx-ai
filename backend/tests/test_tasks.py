@@ -114,3 +114,30 @@ async def test_max_tasks_and_tick_secret(client, gw, monkeypatch):
     monkeypatch.setattr(settings, "zerx_cron_secret", "s3cret")
     assert (await client.post("/api/tasks/tick", headers={"X-Cron-Secret": "nope"})).status_code == 403
     assert (await client.post("/api/tasks/tick", headers={"X-Cron-Secret": "s3cret"})).status_code == 200
+
+
+async def test_loop_sleeps_until_next_task(client, gw, monkeypatch):
+    import asyncio
+    h = await _new_user(client)
+    soon = (datetime.utcnow() + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    tid = (await client.post("/api/tasks", headers=h, json={"title": "t", "prompt": "p", "first_run": soon,
+                                                            "repeat": "once"})).json()["id"]
+    waits = []
+
+    async def fake_wait_for(aw, timeout):
+        aw.close()
+        waits.append(timeout)
+        raise asyncio.CancelledError  # stop after one cycle
+    monkeypatch.setattr(asyncio, "wait_for", fake_wait_for)
+    with pytest.raises(asyncio.CancelledError):
+        await tasks.run_tasks_forever()
+    assert waits == [900]  # next task is an hour away: sleep the max, not every minute
+    await _force_due(tid)
+    async with AsyncSessionLocal() as db:  # a task due in 30s → wake in ~30s
+        await db.execute(update(ScheduledTask).where(ScheduledTask.id == tid)
+                         .values(next_run_at=tasks.now_utc() + timedelta(seconds=30)))
+        await db.commit()
+    waits.clear()
+    with pytest.raises(asyncio.CancelledError):
+        await tasks.run_tasks_forever()
+    assert 25 <= waits[0] <= 31
