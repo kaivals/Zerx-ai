@@ -3,9 +3,9 @@
   top: 0; left: 0; right: 0;
   z-index: 100;
   padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
-  background: #3a2a10;
-  color: #ffd28a;
-  border-bottom: 1px solid #6b4d1a;
+  background: #fff4e0;
+  color: #7a4f00;
+  border-bottom: 1px solid #f3d9a4;
   font-size: 0.85rem;
   text-align: center;
 }

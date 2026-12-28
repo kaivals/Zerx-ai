@@ -19,7 +19,7 @@
 .scroll table { margin-bottom: 0; }
 .badge { display: inline-block; font-size: 0.72rem; padding: 0.05rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
 .good { color: var(--success); border-color: var(--success); }
-.warn { color: #e0a84c; border-color: #e0a84c; }
+.warn { color: #9a6200; border-color: #e0b060; }
 .off { color: var(--text-muted); }
 .small { font-size: 0.75rem; color: var(--text-muted); }
 .err { font-family: ui-monospace, monospace; font-size: 0.75rem; color: var(--text-secondary); word-break: break-word; }

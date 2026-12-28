@@ -5,23 +5,24 @@
 }
 
 :root {
-  --bg-primary:    #0f0f0f;
-  --bg-secondary:  #1a1a1a;
-  --bg-tertiary:   #242424;
-  --bg-hover:      #2d2d2d;
-  --border:        #333;
-  --text-primary:  #e8e8e8;
-  --text-secondary:#9a9a9a;
-  --text-muted:    #666;
-  --accent:        #7c5cfc;
-  --accent-hover:  #9070ff;
-  --accent-dim:    rgba(124, 92, 252, 0.15);
-  --danger:        #e05c5c;
-  --success:       #4caf80;
-  --radius:        10px;
-  --radius-sm:     6px;
-  --shadow:        0 4px 24px rgba(0,0,0,0.4);
+  --bg-primary:    #f6f6f7;
+  --bg-secondary:  #ffffff;
+  --bg-tertiary:   #ececee;
+  --bg-hover:      #f1f1f3;
+  --border:        #e6e6e9;
+  --text-primary:  #1d1d1f;
+  --text-secondary:#5f5f66;
+  --text-muted:    #9a9aa2;
+  --accent:        #6b4dff;
+  --accent-hover:  #5a3cf0;
+  --accent-dim:    #ece8ff;
+  --danger:        #d9443a;
+  --success:       #2fa66a;
+  --radius:        16px;
+  --radius-sm:     10px;
+  --shadow:        0 8px 30px rgba(20, 20, 30, 0.08);
   --transition:    0.15s ease;
+  color-scheme: light;
   font-size: 15px;
 }
 
@@ -63,7 +64,7 @@ a:hover {
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #555;
+  background: #c9c9cf;
 }
 
 /* Markdown code blocks */
@@ -73,7 +74,7 @@ pre {
   padding: 1rem !important;
   overflow-x: auto;
   font-size: 0.875rem;
-  border: 1px solid var(--border);
+  border: none;
   margin: 0.75rem 0;
 }
 
@@ -86,5 +87,5 @@ p code {
   padding: 0.15em 0.4em;
   border-radius: 4px;
   font-size: 0.875em;
-  color: #c9a7ff;
+  color: var(--accent);
 }

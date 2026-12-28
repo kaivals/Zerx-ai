@@ -269,7 +269,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className={`${styles.layout} ${styles.light}`}>
+    <div className={styles.layout}>
       {/* Sidebar */}
       <Sidebar
         open={sidebarOpen}

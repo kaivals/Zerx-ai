@@ -2,7 +2,7 @@
   height: 100vh; height: 100dvh; overflow-y: auto;
   padding: calc(2rem + env(safe-area-inset-top)) 1rem calc(3rem + env(safe-area-inset-bottom));
   background:
-    radial-gradient(900px 400px at 15% -10%, rgba(124, 92, 252, 0.18), transparent 60%),
+    radial-gradient(900px 400px at 15% -10%, rgba(107, 77, 255, 0.12), transparent 60%),
     radial-gradient(700px 360px at 95% 0%, rgba(16, 163, 127, 0.10), transparent 60%),
     var(--bg-primary);
 }
@@ -16,7 +16,7 @@
 .trust { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 .trust span {
   font-size: 0.78rem; color: var(--text-secondary); padding: 0.3rem 0.7rem; border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+  background: var(--bg-secondary); border: 1px solid var(--border);
 }
 
 .section { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 0.5rem 0 0.8rem; }
@@ -24,10 +24,10 @@
 
 .card {
   display: flex; flex-direction: column; gap: 0.8rem; padding: 1.1rem; border-radius: 16px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015));
+  background: var(--bg-secondary);
   border: 1px solid var(--border); transition: border-color var(--transition), transform var(--transition), box-shadow var(--transition);
 }
-.card:hover { border-color: #4a4a4a; transform: translateY(-2px); box-shadow: var(--shadow); }
+.card:hover { border-color: #d0d0d6; transform: translateY(-2px); box-shadow: var(--shadow); }
 .cardOn { border-color: rgba(76, 175, 128, 0.5); }
 .cardTop { display: flex; align-items: center; gap: 0.75rem; }
 .cardName { display: flex; flex-direction: column; line-height: 1.25; flex: 1; min-width: 0; }
@@ -42,8 +42,8 @@
 .logoBig { width: 48px; height: 48px; border-radius: 14px; font-size: 1rem; }
 
 .badge { font-size: 0.7rem; font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px; white-space: nowrap; }
-.badgeFree { color: #6fd3a0; background: rgba(76, 175, 128, 0.12); }
-.badgePaid { color: #f0b860; background: rgba(240, 184, 96, 0.12); }
+.badgeFree { color: #1f8a55; background: rgba(76, 175, 128, 0.12); }
+.badgePaid { color: #9a6200; background: rgba(240, 184, 96, 0.12); }
 
 .status { font-size: 0.82rem; color: var(--text-primary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-right: 0.45rem; box-shadow: 0 0 8px var(--success); }
@@ -61,15 +61,15 @@
 .textBtn { background: none; border: none; color: var(--text-muted); }
 
 .error, .success, .warn, .note { border-radius: 10px; padding: 0.7rem 0.9rem; font-size: 0.86rem; margin-bottom: 1rem; }
-.error { color: #ff9a9a; background: rgba(224, 92, 92, 0.1); border: 1px solid rgba(224, 92, 92, 0.3); }
-.success { color: #8fe0b5; background: rgba(76, 175, 128, 0.1); border: 1px solid rgba(76, 175, 128, 0.3); }
-.warn { color: #f5cf8f; background: rgba(240, 184, 96, 0.1); border: 1px solid rgba(240, 184, 96, 0.3); }
-.note { color: var(--text-secondary); background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border); }
+.error { color: var(--danger); background: rgba(224, 92, 92, 0.1); border: 1px solid rgba(224, 92, 92, 0.3); }
+.success { color: #1f7a4c; background: rgba(76, 175, 128, 0.1); border: 1px solid rgba(76, 175, 128, 0.3); }
+.warn { color: #8a5a00; background: rgba(240, 184, 96, 0.1); border: 1px solid rgba(240, 184, 96, 0.3); }
+.note { color: var(--text-secondary); background: var(--bg-hover); border: 1px solid var(--border); }
 .fine { color: var(--text-muted); font-size: 0.78rem; margin-top: 1.25rem; }
 .hint { color: var(--text-secondary); font-size: 0.9rem; margin-top: 1rem; }
 
 /* Side sheet */
-.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(3px); display: flex; justify-content: flex-end; z-index: 50; }
+.scrim { position: fixed; inset: 0; background: rgba(20, 20, 30, 0.35); backdrop-filter: blur(3px); display: flex; justify-content: flex-end; z-index: 50; }
 .sheet {
   width: min(460px, 100%); height: 100%; overflow-y: auto; background: var(--bg-secondary); border-left: 1px solid var(--border);
   padding: calc(1.5rem + env(safe-area-inset-top)) 1.5rem calc(1.5rem + env(safe-area-inset-bottom));
@@ -90,7 +90,7 @@
 .stepTitle { font-weight: 600; font-size: 0.92rem; }
 .keyRow { display: flex; gap: 0.5rem; }
 .input {
-  width: 100%; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border);
+  width: 100%; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border);
   border-radius: 10px; padding: 0.6rem 0.75rem; font-size: 16px; font-family: ui-monospace, monospace;
 }
 .input:focus { outline: none; border-color: var(--accent); }
