@@ -8,6 +8,7 @@ import TokensPage from './pages/TokensPage'
 import AdminPage from './pages/AdminPage'
 import TracesPage from './pages/TracesPage'
 import LimitsPage from './pages/LimitsPage'
+import AgentsPage from './pages/AgentsPage'
 import ConnectionsPage from './pages/ConnectionsPage'
 import { ConnectionBanner, InstallPrompt, LoadingScreen } from './components/AppChrome'
 
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/c/:id" element={<RequireAuth><ChatPage /></RequireAuth>} />
           <Route path="/settings/tokens" element={<RequireAuth><TokensPage /></RequireAuth>} />
           <Route path="/connections" element={<RequireAuth><ConnectionsPage /></RequireAuth>} />
+          <Route path="/agents" element={<RequireAuth><AgentsPage /></RequireAuth>} />
           <Route path="/connect/openrouter" element={<RequireAuth><ConnectionsPage /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
           <Route path="/admin/traces" element={<RequireAuth><TracesPage /></RequireAuth>} />

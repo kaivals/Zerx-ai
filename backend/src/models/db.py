@@ -97,6 +97,7 @@ class Conversation(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=True)
+    agent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = ZERX with every skill
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -245,6 +246,37 @@ class ScheduledTask(Base):
     conversation_id: Mapped[int | None] = mapped_column(ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_status: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+class Skill(Base):
+    """A reusable ability: instructions plus the tools it may use (src/skills.py). owner None = for everyone."""
+    __tablename__ = "skills"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    description: Mapped[str] = mapped_column(String(300), nullable=False)
+    keywords: Mapped[str] = mapped_column(String(500), nullable=False, server_default="")  # when to load it
+    instructions: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    tools: Mapped[list] = mapped_column(JSON, nullable=False)  # subset of skills.TOOLS
+    builtin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_false())
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+class Agent(Base):
+    """A named assistant made of skills, with its own personality. owner None = for everyone."""
+    __tablename__ = "agents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    icon: Mapped[str] = mapped_column(String(16), nullable=False, server_default="🤖")
+    description: Mapped[str] = mapped_column(String(300), nullable=False, server_default="")
+    instructions: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    skills: Mapped[list] = mapped_column(JSON, nullable=False)  # skill slugs
+    builtin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_false())
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
 

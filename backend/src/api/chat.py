@@ -21,7 +21,7 @@ from src.api.connections import personal_keys
 from src.api import gmail, images as image_gen, memory, tasks, web_search
 from src.quota import fair_use
 from src.tracing import Trace
-from src import agent
+from src import agent, skills
 from src.router.model_router import (
     route_and_complete, NoEligibleModelError, AllProvidersCapacityError, InputTooLongError
 )
@@ -38,6 +38,7 @@ class SendMessageRequest(BaseModel):
     attachment_ids: list[int] = Field(default_factory=list, max_length=10)
     timezone: str | None = Field(default=None, max_length=64)  # browser's IANA zone, for scheduling
     web_search: bool = False  # the user picked "Web search" in the + menu: always search for this message
+    agent_id: int | None = None  # for a new chat: which agent runs it (None = ZERX with every skill)
 
 
 class MessageOut(BaseModel):
@@ -57,12 +58,13 @@ class ConversationOut(BaseModel):
     id: int
     title: str | None
     updated_at: str
+    agent_id: int | None = None
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
 
 async def _get_or_create_conversation(
-    db: AsyncSession, user_id: int, conversation_id: int | None, first_message: str
+    db: AsyncSession, user_id: int, conversation_id: int | None, first_message: str, agent_id: int | None = None
 ) -> Conversation:
     if conversation_id:
         result = await db.execute(
@@ -80,7 +82,10 @@ async def _get_or_create_conversation(
     title = first_message[:60].strip()
     if len(first_message) > 60:
         title += "…"
-    conv = Conversation(user_id=user_id, title=title)
+    if agent_id and not (await db.execute(select(skills.Agent.id).where(
+            skills.Agent.id == agent_id, skills.visible(skills.Agent, user_id)))).first():
+        agent_id = None  # not theirs to use
+    conv = Conversation(user_id=user_id, title=title, agent_id=agent_id)
     db.add(conv)
     await db.flush()
     return conv
@@ -115,34 +120,51 @@ async def _model_input(db: AsyncSession, user_id: int, conv_id: int,
     return f"{context}\n\n{body.message}", kinds or [{"type": "file"}], images
 
 
-async def _prepare(db: AsyncSession, user_id: int, conv_id: int, body: SendMessageRequest, trace: Trace):
-    """Everything the model needs besides history, each part timed into the trace."""
+async def _prepare(db: AsyncSession, user_id: int, conv: Conversation, body: SendMessageRequest, trace: Trace):
+    """Everything the model needs besides history, each part timed into the trace. Only the chat's agent's
+    skills are switched on. Returns (message, attachments, images, system prompt extra, active agent)."""
+    conv_id = conv.id
+    with trace.step("Pick agent & skills", kind="router") as st:
+        act = await skills.active(db, user_id, conv.agent_id, body.message)
+        trace.data["meta"].update(agent=act.name, skills_loaded=act.loaded, tools=sorted(act.tools))
+        st["detail"] = f"{act.icon} {act.name} · tools: {', '.join(sorted(act.tools)) or 'none'}" + \
+            (f" · skill notes: {', '.join(act.loaded)}" if act.loaded else "")
     with trace.step("Read attachments", kind="data") as st:
         model_message, attachments, images = await _model_input(db, user_id, conv_id, body)
         st["detail"] = f"{len(images)} image(s), {len(attachments) - bool(images)} file(s)" if attachments else "none"
-    with trace.step("Load memory", kind="data") as st:
-        mems = await memory.load(db, user_id)
-        st["detail"] = f"{len(mems)} saved fact(s) about the user"
-    started = __import__("time").monotonic()
-    mail = await gmail.context(db, user_id, body.message)
-    if mail:
-        n = mail.count("\n- From:")
-        trace.add("Read Gmail", started, kind="tool", ok="Couldn't" not in mail and "expired" not in mail,
-                  detail=f"{n} email(s) fetched" if "Their latest emails" in mail else "connected; message isn't about email")
-    mail += await web_search.context(db, user_id, body.message, trace, force=body.web_search)
-    return model_message, attachments, images, mems, mail
-
-
-async def _after(db: AsyncSession, user_id: int, conv_id: int, mf, trace: Trace, tz: str | None) -> str:
-    """Image and Gmail draft from the reply's hidden markers. Returns the text to add to the reply."""
     extra = ""
-    if mf.images:  # one per reply
+    if "memory" in act.tools:
+        with trace.step("Load memory", kind="data") as st:
+            mems = await memory.load(db, user_id)
+            st["detail"] = f"{len(mems)} saved fact(s) about the user"
+        extra += memory.system_block(mems)
+    if "schedule" in act.tools:
+        extra += tasks.system_block(body.timezone)
+    if "image" in act.tools:
+        extra += image_gen.system_block()
+    if "email" in act.tools:
+        started = __import__("time").monotonic()
+        mail = await gmail.context(db, user_id, body.message)
+        if mail:
+            n = mail.count("\n- From:")
+            trace.add("Read Gmail", started, kind="tool", ok="Couldn't" not in mail and "expired" not in mail,
+                      detail=f"{n} email(s) fetched" if "Their latest emails" in mail else "connected; message isn't about email")
+        extra += mail
+    if "web" in act.tools:
+        extra += await web_search.context(db, user_id, body.message, trace, force=body.web_search)
+    return model_message, attachments, images, extra + act.block, act
+
+
+async def _after(db: AsyncSession, user_id: int, conv_id: int, mf, trace: Trace, act) -> str:
+    """Image and Gmail draft from the reply's hidden markers, if the agent has those skills. Returns the text to add."""
+    extra = ""
+    if mf.images and "image" in act.tools:  # one per reply
         with trace.step("Create image", kind="image") as st:
             async with db.begin():
                 extra += await image_gen.create(db, user_id, conv_id, mf.images[0])
             st["detail"] = f"{image_gen.REF_MODEL} · prompt: {mf.images[0][:200]}"
             st["ok"] = "/api/images/" in extra
-    if mf.emails:  # one draft per reply
+    if mf.emails and "email" in act.tools:  # one draft per reply
         with trace.step("Save Gmail draft", kind="tool") as st:
             async with db.begin():  # keep the session's transactions clean for the save below
                 note = await gmail.save_draft(db, user_id, mf.emails[0])
@@ -180,12 +202,12 @@ async def send_message(
 ):
     own_keys = await _check_limits(db, current_user.id)
     conv = await _get_or_create_conversation(
-        db, current_user.id, body.conversation_id, body.message
+        db, current_user.id, body.conversation_id, body.message, body.agent_id
     )
 
     history = await _load_history(db, conv.id)
     trace = Trace(current_user.id, conv.id, body.message)
-    model_message, attachments, images, mems, mail = await _prepare(db, current_user.id, conv.id, body, trace)
+    model_message, attachments, images, system_extra, act = await _prepare(db, current_user.id, conv, body, trace)
 
     # Save user message
     user_msg = Message(
@@ -210,14 +232,15 @@ async def send_message(
                 images=images,
                 stream=False,
                 own_keys=own_keys,
-                system_extra=memory.system_block(mems) + tasks.system_block(body.timezone) + image_gen.system_block() + mail,
+                system_extra=system_extra,
                 trace=trace,
             )
         mf = memory.MemoryFilter()
         response.content = (mf.feed(response.content) + mf.finish()).rstrip()
-        response.content += await _after(db, current_user.id, conv_id, mf, trace, body.timezone)
-        await memory.save(db, current_user.id, mf.facts)
-        for raw in mf.schedules:
+        response.content += await _after(db, current_user.id, conv_id, mf, trace, act)
+        if "memory" in act.tools:
+            await memory.save(db, current_user.id, mf.facts)
+        for raw in mf.schedules if "schedule" in act.tools else []:
             await tasks.create_from_marker(db, current_user.id, raw, body.timezone)
     except fair_use.LimitError as e:
         await trace.save("", error=str(e))
@@ -270,13 +293,13 @@ async def stream_message(
     """
     own_keys = await _check_limits(db, current_user.id)
     conv = await _get_or_create_conversation(
-        db, current_user.id, body.conversation_id, body.message
+        db, current_user.id, body.conversation_id, body.message, body.agent_id
     )
     conv_id = conv.id
 
     history = await _load_history(db, conv_id)
     trace = Trace(current_user.id, conv_id, body.message)
-    model_message, attachments, images, mems, mail = await _prepare(db, current_user.id, conv_id, body, trace)
+    model_message, attachments, images, system_extra, act = await _prepare(db, current_user.id, conv, body, trace)
 
     # Save user message immediately
     user_msg = Message(
@@ -285,7 +308,8 @@ async def stream_message(
         content=body.message,
     )
     db.add(user_msg)
-    available = await agent.tools(db, current_user.id)
+    available = {k: v for k, v in (await agent.tools(db, current_user.id)).items()
+                 if {"web_search": "web", "read_email": "email"}[k] in act.tools}
     await db.commit()
 
     async def event_generator():
@@ -323,8 +347,7 @@ async def stream_message(
                         images=images,
                         stream=True,
                         own_keys=own_keys,
-                        system_extra=memory.system_block(mems) + tasks.system_block(body.timezone)
-                        + image_gen.system_block() + mail + agent.instructions(available, limit - step),
+                        system_extra=system_extra + agent.instructions(available, limit - step),
                         trace=trace,
                         scratch=scratch,
                         step=step,
@@ -364,7 +387,7 @@ async def stream_message(
             yield f"data: {json.dumps({'type': 'error', 'detail': 'An unexpected error occurred'})}\n\n"
             return
 
-        if extra := await _after(db, current_user.id, conv_id, mf, trace, body.timezone):
+        if extra := await _after(db, current_user.id, conv_id, mf, trace, act):
             full_content.append(extra)
             yield f"data: {json.dumps({'type': 'delta', 'content': extra})}\n\n"
 
@@ -379,8 +402,9 @@ async def stream_message(
                     model_id=model_id_used,
                     provider=provider_used,
                 ))
-                saved = await memory.save(db, current_user.id, mf.facts)
-                made = [t for raw in mf.schedules if (t := await tasks.create_from_marker(db, current_user.id, raw, body.timezone))]
+                saved = await memory.save(db, current_user.id, mf.facts) if "memory" in act.tools else []
+                made = [t for raw in (mf.schedules if "schedule" in act.tools else [])
+                        if (t := await tasks.create_from_marker(db, current_user.id, raw, body.timezone))]
                 made = [tasks.out(t) for t in made]
             st["detail"] = f"{len(saved)} new fact(s), {len(made)} new task(s)"
         await trace.save(final_content)
@@ -417,6 +441,7 @@ async def list_conversations(
             id=c.id,
             title=c.title,
             updated_at=c.updated_at.isoformat(),
+            agent_id=c.agent_id,
         )
         for c in result.scalars().all()
     ]
@@ -448,7 +473,7 @@ async def get_conversation(
         for m in msgs_result.scalars().all()
     ]
 
-    return {"id": conv.id, "title": conv.title, "messages": messages}
+    return {"id": conv.id, "title": conv.title, "agent_id": conv.agent_id, "messages": messages}
 
 
 @router.delete("/conversations/{conversation_id}")

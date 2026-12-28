@@ -23,7 +23,7 @@ async def test_turn_is_traced_with_fallback_and_shown_to_admins(client, gw):
 
     t = (await client.get(f"/api/admin/traces/{row['id']}", headers=h)).json()
     names = [s["name"] for s in t["steps"]]
-    assert names[:3] == ["Read attachments", "Load memory", "Choose a model"]
+    assert names[:4] == ["Pick agent & skills", "Read attachments", "Load memory", "Choose a model"]
     calls = [s for s in t["steps"] if s["name"].startswith("Call ")]
     assert [c["ok"] for c in calls] == [False, True] and "busy" in calls[0]["detail"]
     assert "Write the answer" in names and names[-1] == "Save reply, memory & tasks"

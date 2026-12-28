@@ -56,6 +56,7 @@ export default function Sidebar({
         <button className={styles.railBtn} title="Search chats" aria-label="Search chats" onClick={() => searchRef.current?.focus()}><Icon name="search" /></button>
         <button className={on('tasks')} title="Scheduled tasks" aria-label="Scheduled tasks" onClick={() => onOpenPanel('tasks')}><Icon name="tasks" /></button>
         <button className={on('memory')} title="Memory" aria-label="Memory" onClick={() => onOpenPanel('memory')}><Icon name="bulb" /></button>
+        <Link className={styles.railBtn} to="/agents" title="Agents & skills" aria-label="Agents and skills"><span aria-hidden="true" style={{ fontSize: 18 }}>🤖</span></Link>
         <Link className={styles.railBtn} to="/connections" title="Connections" aria-label="Connections"><Icon name="plug" /></Link>
         <span className={styles.railSep} />
         {user?.role === 'admin' && <Link className={styles.railBtn} to="/admin" title="Admin dashboard" aria-label="Admin dashboard"><Icon name="chart" /></Link>}

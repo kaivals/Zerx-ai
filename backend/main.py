@@ -32,7 +32,9 @@ async def lifespan(app: FastAPI):
     from src.quota.fair_use import restore_provider_counters
     await restore_provider_counters()
     from src.api.limits import load as load_limits
-    await load_limits()  # limits an admin changed in the app  # providers whose free quota is spent today stay skipped after a restart
+    await load_limits()  # limits an admin changed in the app
+    from src.skills import seed as seed_skills
+    await seed_skills()  # built-in skills and agents  # providers whose free quota is spent today stay skipped after a restart
 
     # Log which providers are configured
     configured = adapters()
@@ -93,6 +95,7 @@ from src.api.images import router as images_router
 from src.api.google_auth import router as google_router
 from src.api.gmail import router as gmail_router
 from src.api.limits import router as limits_router
+from src.api.agents import router as agents_router
 from src.api.chat import router as chat_router
 from src.api.admin import router as admin_router
 from src.api.usage import router as usage_router
@@ -114,6 +117,7 @@ app.include_router(connections_router, prefix="/api")
 app.include_router(google_router, prefix="/api")
 app.include_router(gmail_router, prefix="/api")
 app.include_router(limits_router, prefix="/api")
+app.include_router(agents_router, prefix="/api")
 
 
 @app.get("/api/health")

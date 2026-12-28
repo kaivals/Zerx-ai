@@ -182,6 +182,7 @@ export interface Conversation {
 export interface ConversationDetail {
   id: number
   title: string | null
+  agent_id?: number | null
   messages: Array<{ id: number; role: string; content: string; model_id: string | null }>
 }
 
@@ -219,6 +220,7 @@ export async function streamMessage(
   onDone: () => void,
   onError: (msg: string) => void,
   web_search = false,
+  agent_id: number | null = null,  // for a new chat: which agent runs it
 ): Promise<void> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -231,7 +233,7 @@ export async function streamMessage(
     method: 'POST',
     headers,
     credentials: 'include',
-    body: JSON.stringify({ message, conversation_id, attachment_ids, timezone: TZ, web_search }),
+    body: JSON.stringify({ message, conversation_id, attachment_ids, timezone: TZ, web_search, agent_id }),
   })
   let res: Response
   try {
@@ -418,6 +420,29 @@ export const gmail = {
   status: () => request<{ available: boolean; connected: boolean; email: string | null }>('GET', '/gmail'),
   start: () => request<{ url: string }>('POST', '/gmail/start'),
   disconnect: () => request<void>('DELETE', '/gmail'),
+}
+
+// ─── Agents and skills ───────────────────────────────────────────────────────
+export interface AgentDef {
+  id: number; name: string; icon: string; description: string; instructions: string; skills: string[]
+  builtin: boolean; shared: boolean; can_edit: boolean
+}
+export interface SkillDef {
+  id: number; slug: string; name: string; description: string; keywords: string; instructions: string
+  tools: string[]; builtin: boolean; shared: boolean; can_edit: boolean
+}
+export type AgentIn = Pick<AgentDef, 'name' | 'icon' | 'description' | 'instructions' | 'skills'> & { shared?: boolean }
+export type SkillIn = Pick<SkillDef, 'name' | 'description' | 'keywords' | 'instructions' | 'tools'> & { shared?: boolean }
+
+export const agentsApi = {
+  list: () => request<{ agents: AgentDef[]; skills: SkillDef[]; tools: Record<string, string> }>('GET', '/agents'),
+  create: (a: AgentIn) => request<AgentDef>('POST', '/agents', a),
+  update: (id: number, a: AgentIn) => request<AgentDef>('PUT', `/agents/${id}`, a),
+  remove: (id: number) => request<void>('DELETE', `/agents/${id}`),
+  generate: (description: string) => request<AgentIn>('POST', '/agents/generate', { description }),
+  createSkill: (s: SkillIn) => request<SkillDef>('POST', '/skills', s),
+  updateSkill: (id: number, s: SkillIn) => request<SkillDef>('PUT', `/skills/${id}`, s),
+  removeSkill: (id: number) => request<void>('DELETE', `/skills/${id}`),
 }
 
 // ─── Scheduled tasks ─────────────────────────────────────────────────────────

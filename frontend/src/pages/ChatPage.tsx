@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useContext, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AuthContext } from '../hooks/useAuth'
-import { when, Task, chat, files, usage as usageApi, MyUsage, streamMessage, Conversation, ConversationDetail, Attachment, MAX_UPLOAD_BYTES } from '../utils/api'
+import { when, Task, chat, files, usage as usageApi, MyUsage, streamMessage, Conversation, ConversationDetail, Attachment, MAX_UPLOAD_BYTES, agentsApi, AgentDef } from '../utils/api'
+import AgentPicker from '../components/AgentPicker'
 import MessageBubble, { AgentStep } from '../components/MessageBubble'
 import Sidebar, { PanelTab } from '../components/Sidebar'
 import Icon from '../components/icons'
@@ -63,6 +64,10 @@ export default function ChatPage() {
   const [pending, setPending] = useState<PendingFile[]>([])
   const [convFiles, setConvFiles] = useState<Attachment[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [agents, setAgents] = useState<AgentDef[]>([])
+  const [pickedAgent, setPickedAgent] = useState<number | null>(() => Number(localStorage.getItem('zerx:agent')) || null)
+  const [convAgent, setConvAgent] = useState<number | null>(null)  // the open chat's agent
+  useEffect(() => { agentsApi.list().then(r => setAgents(r.agents)).catch(() => {}) }, [])
   const [plusOpen, setPlusOpen] = useState(false)   // the + menu under the message box
   const [searchOn, setSearchOn] = useState(false)   // "Web search" picked: every message searches until turned off
   const plusRef = useRef<HTMLDivElement>(null)
@@ -100,6 +105,7 @@ export default function ChatPage() {
     ;(async () => {
       try {
         const detail: ConversationDetail = await chat.getConversation(activeConvId)
+        setConvAgent(detail.agent_id ?? null)
         setMessages(detail.messages.map(m => ({
           id: m.id,
           role: m.role as 'user' | 'assistant',
@@ -181,6 +187,7 @@ export default function ChatPage() {
       ready.map(p => p.attachment!.id),
       (event) => {
         if (event.type === 'meta' && event.conversation_id) {
+          if (!convId) setConvAgent(pickedAgent)  // a new chat runs the picked agent
           convId = event.conversation_id
           createdByStreamRef.current = event.conversation_id
           setActiveConvId(event.conversation_id)
@@ -246,7 +253,8 @@ export default function ChatPage() {
         refreshUsage()
         loadConversations()
       },
-      searchOn
+      searchOn,
+      activeConvId ? null : pickedAgent
     )
   }
 
@@ -312,6 +320,12 @@ export default function ChatPage() {
             <Icon name="menu" />
           </button>
           <div className={styles.pills}>
+            <AgentPicker agents={agents} current={activeConvId ? convAgent : pickedAgent} locked={!!activeConvId}
+              onPick={id => {
+                setPickedAgent(id)
+                id ? localStorage.setItem('zerx:agent', String(id)) : localStorage.removeItem('zerx:agent')
+                if (activeConvId) newConversation()
+              }} />
             <button className={styles.pill} onClick={newConversation}><Icon name="plus" size={18} /> New chat</button>
             {!panelOpen && (
               <button className={styles.pill} onClick={togglePanel} title="Tasks, memory and connections">
