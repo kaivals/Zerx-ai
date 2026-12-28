@@ -268,3 +268,74 @@ async def dashboard(_: User = Depends(get_admin_user), db: AsyncSession = Depend
             "zerx_user_max_concurrent_requests", "zerx_platform_max_requests_per_day",
             "zerx_openrouter_free_requests_per_day")},
     }
+
+
+# ─── Traces (Langfuse-style: every chat turn, step by step) ──────────────────
+
+def _neurons(t) -> float:
+    """Workers AI neurons this turn used (the free daily budget is 10,000; ZERX may use 6,000)."""
+    n = 0.0
+    if t.provider == "workersai":
+        n += t.input_tokens * fair_use.NEURONS_PER_INPUT_TOKEN + t.output_tokens * fair_use.NEURONS_PER_OUTPUT_TOKEN
+    n += fair_use.NEURONS_PER_IMAGE * sum(1 for s in t.steps if s.get("name") == "Create image" and s.get("ok"))
+    return round(n, 1)
+
+
+def _trace_row(t, email: str | None) -> dict:
+    return {"id": t.id, "created_at": t.created_at.isoformat() + "Z", "user": email, "user_id": t.user_id,
+            "conversation_id": t.conversation_id, "status": t.status, "input": t.input[:160],
+            "model": t.model_id, "provider": t.provider, "task_type": t.task_type,
+            "input_tokens": t.input_tokens, "output_tokens": t.output_tokens, "latency_ms": t.latency_ms,
+            "ttft_ms": t.ttft_ms, "neurons": _neurons(t), "steps": len(t.steps),
+            "tools": sorted({s["name"] for s in t.steps if s.get("kind") in ("tool", "image")})}
+
+
+def _pct(values: list[int], p: float) -> int | None:
+    if not values:
+        return None
+    v = sorted(values)
+    return v[min(len(v) - 1, int(p * len(v)))]
+
+
+@router.get("/traces")
+async def list_traces(status: str | None = None, q: str | None = None, limit: int = 50,
+                      db: AsyncSession = Depends(get_db), _admin: User = Depends(get_admin_user)):
+    from src.models.db import Trace
+    day = fair_use._now() - timedelta(days=1)
+    # ponytail: summary scans the last 24 h in Python (fine for thousands of turns); aggregate in SQL past that
+    recent = (await db.execute(select(Trace).where(Trace.created_at >= day))).scalars().all()
+    lat = [t.latency_ms for t in recent if t.status == "ok"]
+    ttft = [t.ttft_ms for t in recent if t.ttft_ms]
+    models: dict[str, int] = {}
+    for t in recent:
+        if t.model_id:
+            models[t.model_id] = models.get(t.model_id, 0) + 1
+    summary = {
+        "turns": len(recent), "errors": sum(t.status == "error" for t in recent),
+        "users": len({t.user_id for t in recent}),
+        "p50_ms": _pct(lat, 0.5), "p95_ms": _pct(lat, 0.95), "ttft_p50_ms": _pct(ttft, 0.5),
+        "input_tokens": sum(t.input_tokens for t in recent), "output_tokens": sum(t.output_tokens for t in recent),
+        "neurons": round(sum(_neurons(t) for t in recent)), "neuron_budget": settings.zerx_workers_ai_neurons_per_day,
+        "models": sorted(models.items(), key=lambda kv: -kv[1])[:6],
+    }
+    query = select(Trace, User.email).join(User, User.id == Trace.user_id).order_by(Trace.id.desc())
+    if status in ("ok", "error"):
+        query = query.where(Trace.status == status)
+    if q:
+        like = f"%{q.lower()}%"
+        query = query.where(func.lower(Trace.input).like(like) | func.lower(User.email).like(like)
+                            | func.lower(func.coalesce(Trace.model_id, "")).like(like))
+    rows = (await db.execute(query.limit(max(1, min(limit, 200))))).all()
+    return {"summary": summary, "traces": [_trace_row(t, email) for t, email in rows]}
+
+
+@router.get("/traces/{trace_id}")
+async def get_trace(trace_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(get_admin_user)):
+    from src.models.db import Trace
+    row = (await db.execute(select(Trace, User.email).join(User, User.id == Trace.user_id)
+                            .where(Trace.id == trace_id))).first()
+    if row is None:
+        raise HTTPException(404, "Trace not found")
+    t, email = row
+    return {**_trace_row(t, email), "input": t.input, "output": t.output, "error": t.error,
+            "request_id": t.request_id, "steps": t.steps, "meta": t.meta}

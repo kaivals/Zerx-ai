@@ -20,6 +20,7 @@ from src.api.files import link_attachments, attachment_context, image_urls
 from src.api.connections import personal_keys
 from src.api import gmail, images as image_gen, memory, tasks
 from src.quota import fair_use
+from src.tracing import Trace
 from src.router.model_router import (
     route_and_complete, NoEligibleModelError, AllProvidersCapacityError, InputTooLongError
 )
@@ -112,6 +113,41 @@ async def _model_input(db: AsyncSession, user_id: int, conv_id: int,
     return f"{context}\n\n{body.message}", kinds or [{"type": "file"}], images
 
 
+async def _prepare(db: AsyncSession, user_id: int, conv_id: int, body: SendMessageRequest, trace: Trace):
+    """Everything the model needs besides history, each part timed into the trace."""
+    with trace.step("Read attachments", kind="data") as st:
+        model_message, attachments, images = await _model_input(db, user_id, conv_id, body)
+        st["detail"] = f"{len(images)} image(s), {len(attachments) - bool(images)} file(s)" if attachments else "none"
+    with trace.step("Load memory", kind="data") as st:
+        mems = await memory.load(db, user_id)
+        st["detail"] = f"{len(mems)} saved fact(s) about the user"
+    started = __import__("time").monotonic()
+    mail = await gmail.context(db, user_id, body.message)
+    if mail:
+        n = mail.count("\n- From:")
+        trace.add("Read Gmail", started, kind="tool", ok="Couldn't" not in mail and "expired" not in mail,
+                  detail=f"{n} email(s) fetched" if "Their latest emails" in mail else "connected; message isn't about email")
+    return model_message, attachments, images, mems, mail
+
+
+async def _after(db: AsyncSession, user_id: int, conv_id: int, mf, trace: Trace, tz: str | None) -> str:
+    """Image and Gmail draft from the reply's hidden markers. Returns the text to add to the reply."""
+    extra = ""
+    if mf.images:  # one per reply
+        with trace.step("Create image", kind="image") as st:
+            async with db.begin():
+                extra += await image_gen.create(db, user_id, conv_id, mf.images[0])
+            st["detail"] = f"{image_gen.REF_MODEL} · prompt: {mf.images[0][:200]}"
+            st["ok"] = "/api/images/" in extra
+    if mf.emails:  # one draft per reply
+        with trace.step("Save Gmail draft", kind="tool") as st:
+            async with db.begin():  # keep the session's transactions clean for the save below
+                note = await gmail.save_draft(db, user_id, mf.emails[0])
+            extra += note
+            st["detail"], st["ok"] = mf.emails[0].split("|")[0].strip(), "Saved to your Gmail" in note
+    return extra
+
+
 def _limit_http(e: fair_use.LimitError) -> HTTPException:
     # 429 = this user's own allowance; 503 = shared platform capacity.
     return HTTPException(status_code=429 if e.user_level else 503, detail=e.detail,
@@ -145,7 +181,8 @@ async def send_message(
     )
 
     history = await _load_history(db, conv.id)
-    model_message, attachments, images = await _model_input(db, current_user.id, conv.id, body)
+    trace = Trace(current_user.id, conv.id, body.message)
+    model_message, attachments, images, mems, mail = await _prepare(db, current_user.id, conv.id, body, trace)
 
     # Save user message
     user_msg = Message(
@@ -154,8 +191,6 @@ async def send_message(
         content=body.message,
     )
     db.add(user_msg)
-    mems = await memory.load(db, current_user.id)
-    mail = await gmail.context(db, current_user.id, body.message)
     # Commit before calling the model: never hold a DB transaction open for the length of an AI reply.
     # Like /stream, the user's message is kept even if no model can answer.
     await db.commit()
@@ -173,25 +208,28 @@ async def send_message(
                 stream=False,
                 own_keys=own_keys,
                 system_extra=memory.system_block(mems) + tasks.system_block(body.timezone) + image_gen.system_block() + mail,
+                trace=trace,
             )
         mf = memory.MemoryFilter()
         response.content = (mf.feed(response.content) + mf.finish()).rstrip()
-        if mf.images:
-            response.content += await image_gen.create(db, current_user.id, conv_id, mf.images[0])
-        if mf.emails:
-            response.content += await gmail.save_draft(db, current_user.id, mf.emails[0])
+        response.content += await _after(db, current_user.id, conv_id, mf, trace, body.timezone)
         await memory.save(db, current_user.id, mf.facts)
         for raw in mf.schedules:
             await tasks.create_from_marker(db, current_user.id, raw, body.timezone)
     except fair_use.LimitError as e:
+        await trace.save("", error=str(e))
         raise _limit_http(e)
     except InputTooLongError as e:
+        await trace.save("", error=str(e))
         raise HTTPException(status_code=413, detail=str(e))
     except (NoEligibleModelError, AllProvidersCapacityError) as e:
+        await trace.save("", error=str(e))
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         logger.error("Unexpected routing error: %s", e, exc_info=True)
+        await trace.save("", error=f"{type(e).__name__}: {e}")
         raise HTTPException(status_code=500, detail="An unexpected error occurred")
+    await trace.save(response.content)
 
     # Save assistant response
     assistant_msg = Message(
@@ -234,7 +272,8 @@ async def stream_message(
     conv_id = conv.id
 
     history = await _load_history(db, conv_id)
-    model_message, attachments, images = await _model_input(db, current_user.id, conv_id, body)
+    trace = Trace(current_user.id, conv_id, body.message)
+    model_message, attachments, images, mems, mail = await _prepare(db, current_user.id, conv_id, body, trace)
 
     # Save user message immediately
     user_msg = Message(
@@ -243,11 +282,18 @@ async def stream_message(
         content=body.message,
     )
     db.add(user_msg)
-    mems = await memory.load(db, current_user.id)
-    mail = await gmail.context(db, current_user.id, body.message)
     await db.commit()
 
     async def event_generator():
+        try:
+            async for event in _events():
+                yield event
+        except BaseException:  # the browser left or the connection dropped mid-reply
+            trace.save_if_unsaved("Stopped: the user left or the connection dropped before the reply finished")
+            raise
+        trace.save_if_unsaved("Stopped before the reply finished")
+
+    async def _events():
         import json
 
         # Send conversation_id first so frontend can track it
@@ -271,6 +317,7 @@ async def stream_message(
                     stream=True,
                     own_keys=own_keys,
                     system_extra=memory.system_block(mems) + tasks.system_block(body.timezone) + image_gen.system_block() + mail,
+                    trace=trace,
                 )
                 model_id_used, provider_used = stream.model.model_id, stream.model.provider
                 model_name = stream.model.display_name
@@ -284,38 +331,35 @@ async def stream_message(
                     yield f"data: {json.dumps({'type': 'delta', 'content': tail})}\n\n"
 
         except (fair_use.LimitError, InputTooLongError, NoEligibleModelError, AllProvidersCapacityError) as e:
+            await trace.save("".join(full_content), error=str(e))
             yield f"data: {json.dumps({'type': 'error', 'detail': str(e)})}\n\n"
             return
         except Exception as e:
             logger.error("Stream error: %s", e, exc_info=True)
+            await trace.save("".join(full_content), error=f"{type(e).__name__}: {e}")
             yield f"data: {json.dumps({'type': 'error', 'detail': 'An unexpected error occurred'})}\n\n"
             return
 
-        if mf.images:  # one per reply
-            async with db.begin():
-                picture = await image_gen.create(db, current_user.id, conv_id, mf.images[0])
-            full_content.append(picture)
-            yield f"data: {json.dumps({'type': 'delta', 'content': picture})}\n\n"
-
-        if mf.emails:  # one draft per reply
-            async with db.begin():  # same as images: keep the session's transactions clean for the save below
-                note = await gmail.save_draft(db, current_user.id, mf.emails[0])
-            full_content.append(note)
-            yield f"data: {json.dumps({'type': 'delta', 'content': note})}\n\n"
+        if extra := await _after(db, current_user.id, conv_id, mf, trace, body.timezone):
+            full_content.append(extra)
+            yield f"data: {json.dumps({'type': 'delta', 'content': extra})}\n\n"
 
         # Save complete assistant message
         final_content = "".join(full_content).rstrip()
-        async with db.begin():
-            db.add(Message(
-                conversation_id=conv_id,
-                role="assistant",
-                content=final_content,
-                model_id=model_id_used,
-                provider=provider_used,
-            ))
-            saved = await memory.save(db, current_user.id, mf.facts)
-            made = [t for raw in mf.schedules if (t := await tasks.create_from_marker(db, current_user.id, raw, body.timezone))]
-            made = [tasks.out(t) for t in made]
+        with trace.step("Save reply, memory & tasks", kind="data") as st:
+            async with db.begin():
+                db.add(Message(
+                    conversation_id=conv_id,
+                    role="assistant",
+                    content=final_content,
+                    model_id=model_id_used,
+                    provider=provider_used,
+                ))
+                saved = await memory.save(db, current_user.id, mf.facts)
+                made = [t for raw in mf.schedules if (t := await tasks.create_from_marker(db, current_user.id, raw, body.timezone))]
+                made = [tasks.out(t) for t in made]
+            st["detail"] = f"{len(saved)} new fact(s), {len(made)} new task(s)"
+        await trace.save(final_content)
         if made:
             yield f"data: {json.dumps({'type': 'task', 'created': made})}\n\n"
         if saved:

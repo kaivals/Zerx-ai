@@ -150,8 +150,8 @@ class RoutedStream:
     def __init__(self, model: ModelEntry, first: StreamChunk | None, rest: AsyncIterator[StreamChunk],
                  stack: AsyncExitStack, user_id: int, estimated_input: int, request_id: str,
                  task_type: str | None = None, started: float | None = None, fallback: bool = False,
-                 own: bool = False):
-        self.model, self.own = model, own
+                 own: bool = False, trace=None):
+        self.model, self.own, self._trace, self._first_at = model, own, trace, time.monotonic()
         self._first, self._rest, self._stack = first, rest, stack
         self._user_id, self._estimated_input, self._request_id = user_id, estimated_input, request_id
         self._task_type, self._started, self._fallback = task_type, started or time.monotonic(), fallback
@@ -178,6 +178,11 @@ class RoutedStream:
         finally:
             await self._stack.aclose()
             tin, tout = in_tok or self._estimated_input, out_tok or chars // 4
+            if self._trace:
+                self._trace.add("Write the answer", self._first_at, ok=error is None, kind="model",
+                                detail=error or f"{tout} tokens streamed")
+                self._trace.data.update(model_id=self.model.model_id, input_tokens=tin, output_tokens=tout,
+                                        provider=self.model.provider + (" (own key)" if self.own else ""))
             if not self.own:
                 quota_manager.record_usage(user_id=self._user_id, provider_model_id=self.model.id,
                                            input_tokens=tin, output_tokens=tout)
@@ -197,6 +202,7 @@ async def route_and_complete(
     own_keys: dict[str, str] | None = None,
     system_extra: str = "",
     images: list[str] | None = None,
+    trace=None,
 ) -> NormalizedResponse | RoutedStream:
     """own_keys: the user's connected accounts (provider → key), tried first. Without them the caller
     has already checked the user's shared limits; with them, they're checked here before the shared pool."""
@@ -242,6 +248,16 @@ async def route_and_complete(
             "No free AI model is available for this request right now (they may have reached their free "
             "limits, which reset daily). Please try again later.")
     task_type = classification.task_type.value
+    if trace:
+        trace.data.update(task_type=task_type, request_id=request_id)
+        trace.data["meta"].update(
+            system_prompt_chars=len(system.content), history_messages=len(history),
+            history_dropped=len(conversation_messages[-20:]) - len(history), images=len(images or []),
+            estimated_input_tokens=estimated, output_budget=classification.output_budget,
+            candidates=[m.id + (" (own key)" if m in own else "") for m in own + candidates][:12])
+        trace.add("Choose a model", started, kind="router",
+                  detail=f"task: {task_type} · needs: {', '.join(classification.required_capabilities)} · "
+                         f"{len(own) + len(candidates)} candidate(s)")
 
     attempts, shared_attempts, last_error, last_model, last_own = 0, 0, None, None, False
     own_limited, shared_checked = set(), not own_keys
@@ -286,8 +302,13 @@ async def route_and_complete(
                     first = await gen.__anext__()
                 except StopAsyncIteration:
                     first = None
+                if trace:
+                    trace.add(f"Call {model.model_id}", start, kind="model",
+                              detail=f"{model.provider} · attempt {attempts} · first word after {int((time.monotonic() - start) * 1000)} ms")
+                    trace.data["ttft_ms"] = trace.ms()
                 return RoutedStream(model, first, gen, stack, user_id, estimated, request_id,
-                                    task_type=task_type, started=started, fallback=attempts > 1, own=is_own)
+                                    task_type=task_type, started=started, fallback=attempts > 1, own=is_own,
+                                    trace=trace)
 
             response = await adapter.complete(req)
             await stack.aclose()
@@ -297,6 +318,11 @@ async def route_and_complete(
                                            input_tokens=response.input_tokens or estimated,
                                            output_tokens=response.output_tokens or 0)
             tin, tout = response.input_tokens or estimated, response.output_tokens or 0
+            if trace:
+                trace.add(f"Call {model.model_id}", start, kind="model",
+                          detail=f"{model.provider} · attempt {attempts} · {tin} in / {tout} out tokens")
+                trace.data.update(model_id=model.model_id, input_tokens=tin, output_tokens=tout,
+                                  provider=model.provider + (" (own key)" if is_own else ""))
             await fair_use.record(
                 user_id=user_id, request_id=request_id, model_id=model.id,
                 provider=model.provider + (fair_use.OWN if is_own else ""),
@@ -307,6 +333,9 @@ async def route_and_complete(
             return response
         except Exception as e:
             await stack.aclose()
+            if trace:
+                trace.add(f"Call {model.model_id}", start, ok=False, kind="model",
+                          detail=f"{model.provider} · attempt {attempts} · {_safe_error(e)}")
             _on_failure(model, e, request_id, is_own)
             if is_own and isinstance(e, RateLimitError) and not any(m in str(e).lower() for m in ACCOUNT_LIMIT_MARKERS):
                 # This free model is busy upstream (shared by everyone on OpenRouter), not the user's quota:

@@ -503,7 +503,25 @@ export interface AdminDashboard {
   limits: Record<string, number>
 }
 
+export interface TraceStep { name: string; kind: string; start_ms: number; ms: number; ok: boolean; detail: string }
+export interface TraceRow {
+  id: number; created_at: string; user: string | null; user_id: number; conversation_id: number | null
+  status: 'ok' | 'error'; input: string; model: string | null; provider: string | null; task_type: string | null
+  input_tokens: number; output_tokens: number; latency_ms: number; ttft_ms: number | null; neurons: number
+  steps: number; tools: string[]
+}
+export interface TraceDetail extends Omit<TraceRow, 'steps'> {
+  output: string; error: string | null; request_id: string | null; steps: TraceStep[]; meta: Record<string, any>
+}
+export interface TraceSummary {
+  turns: number; errors: number; users: number; p50_ms: number | null; p95_ms: number | null; ttft_p50_ms: number | null
+  input_tokens: number; output_tokens: number; neurons: number; neuron_budget: number; models: [string, number][]
+}
+
 export const admin = {
+  traces: (status = '', q = '') =>
+    request<{ summary: TraceSummary; traces: TraceRow[] }>('GET', `/admin/traces?${new URLSearchParams({ status, q, limit: '100' })}`),
+  trace: (id: number) => request<TraceDetail>('GET', `/admin/traces/${id}`),
   dashboard: () => request<AdminDashboard>('GET', '/admin/dashboard'),
   refreshProviders: () => request<unknown>('POST', '/admin/providers/refresh'),
   updateModel: (id: string, changes: Record<string, unknown>) =>
