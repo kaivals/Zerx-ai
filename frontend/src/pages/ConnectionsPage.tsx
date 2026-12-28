@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { connections, Connection, ProviderModel } from '../utils/api'
+import { connections, Connection, ProviderModel, gmail } from '../utils/api'
 import s from './ConnectionsPage.module.css'
 
 type Kind = 'oauth' | 'key'
@@ -40,6 +40,54 @@ async function connectOpenRouter() {
 
 function Logo({ c, big }: { c: Connector; big?: boolean }) {
   return <span className={`${s.logo} ${big ? s.logoBig : ''}`} style={{ background: c.color }} aria-hidden="true">{c.letter}</span>
+}
+
+const GMAIL_RESULT: Record<string, [boolean, string]> = {
+  connected: [true, 'Gmail connected. Ask ZERX things like "summarise my unread emails" or "draft a reply to …".'],
+  cancelled: [false, 'Gmail was not connected.'],
+  scopes: [false, 'Please allow both Gmail permissions (read and drafts) on Google\'s screen.'],
+  expired: [false, 'That Gmail sign-in expired. Please click Connect again.'],
+  failed: [false, "Couldn't connect Gmail. Please try again."],
+}
+
+/** Gmail: read recent mail and save drafts from chat. ZERX never sends email. */
+function GmailCard({ onNotice, onError }: { onNotice: (m: string) => void; onError: (m: string) => void }) {
+  const [st, setSt] = useState<{ available: boolean; connected: boolean; email: string | null } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => gmail.status().then(setSt).catch(e => onError(e.message))
+  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  if (st && !st.available) return null // Google isn't set up on this server
+
+  async function click() {
+    setBusy(true)
+    try {
+      if (st?.connected) {
+        if (!confirm('Disconnect Gmail? ZERX deletes its access and can no longer read your mail.')) return
+        await gmail.disconnect(); onNotice('Gmail disconnected.'); await load()
+      } else {
+        location.assign((await gmail.start()).url) // Google asks the user, then comes back here
+      }
+    } catch (e: any) { onError(e.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <article className={`${s.card} ${st?.connected ? s.cardOn : ''}`}>
+      <div className={s.cardTop}>
+        <img className={s.logo} src="https://www.gstatic.com/images/branding/product/1x/gmail_2020q4_48dp.png" alt="" style={{ background: '#fff', objectFit: 'contain', padding: 4 }} />
+        <div className={s.cardName}><strong>Gmail</strong><span className={s.muted}>Google</span></div>
+        <span className={`${s.badge} ${s.badgeFree}`}>Free</span>
+      </div>
+      <p className={s.tagline}>ZERX reads your latest emails to summarise and find things, and saves replies as drafts. It never sends mail.</p>
+      <div className={s.cardFoot}>
+        {st === null ? <span className={s.muted}>…</span> : st.connected
+          ? <span className={s.status}><i className={s.dot} />Connected<span className={s.muted}> · {st.email}</span></span>
+          : <span className={s.muted}>Sign in with Google</span>}
+        <button className={st?.connected ? s.ghostBtn : s.primaryBtn} disabled={busy || st === null} onClick={click}>
+          {st?.connected ? 'Disconnect' : 'Connect'}
+        </button>
+      </div>
+    </article>
+  )
 }
 
 /** One-line nudge on the empty chat screen, until the user connects something or dismisses it. */
@@ -171,6 +219,8 @@ export default function ConnectionsPage() {
     .catch(e => setError(e.message))
 
   useEffect(() => {
+    const g = GMAIL_RESULT[params.get('gmail') ?? '']
+    if (g) { (g[0] ? setNotice : setError)(g[1]); navigate('/connections', { replace: true }) }
     const code = params.get('code'), state = params.get('state')
     if (!code || !state) { load(); return }
     // Back from OpenRouter: finish the connection, then drop code/state from the address bar.
@@ -215,6 +265,11 @@ export default function ConnectionsPage() {
         {error && <p className={s.error}>{error}</p>}
         {notice && <p className={s.success} role="status">{notice}</p>}
         {!enabled && <p className={s.error}>Connectors are turned off on this server.</p>}
+
+        <h2 className={s.section}>Apps</h2>
+        <div className={s.grid}>
+          <GmailCard onNotice={m => { setNotice(m); setError('') }} onError={setError} />
+        </div>
 
         <h2 className={s.section}>AI models</h2>
         <div className={s.grid}>

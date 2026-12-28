@@ -411,6 +411,12 @@ export const connections = {
     request<Connection>('PUT', `/connections/${provider}`, { model, key: key || null }),
 }
 
+export const gmail = {
+  status: () => request<{ available: boolean; connected: boolean; email: string | null }>('GET', '/gmail'),
+  start: () => request<{ url: string }>('POST', '/gmail/start'),
+  disconnect: () => request<void>('DELETE', '/gmail'),
+}
+
 // ─── Scheduled tasks ─────────────────────────────────────────────────────────
 
 export const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone

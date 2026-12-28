@@ -125,7 +125,7 @@ async def test_image_upload_without_r2_reaches_model_and_expires(client, gw, mon
 
 
 async def test_image_from_attached_picture(client, gw, monkeypatch):
-    """A picture attached in the chat goes to FLUX.2 klein; falls back to text if that fails."""
+    """A picture attached in the chat goes to FLUX.2 dev; falls back to text if that fails."""
     setup, fakes = gw
     setup(eligible=[entry("p2::sees", "p2", caps=("general", "vision"))])
     monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
@@ -165,7 +165,7 @@ async def test_reference_request_shape(monkeypatch):
     monkeypatch.setattr(images.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
     assert await images._generate_from("new bg", JPEG) == b"hi"
-    assert seen["url"].endswith("/accounts/acct/ai/run/@cf/black-forest-labs/flux-2-klein-4b")
+    assert seen["url"].endswith("/accounts/acct/ai/run/@cf/black-forest-labs/flux-2-dev")
     assert b'name="input_image_0"' in seen["body"] and b'name="prompt"' in seen["body"]
     assert await images._generate_from("a cat") == b"hi"  # no picture: still multipart, no image part
     assert b'name="prompt"' in seen["body"] and b"input_image_0" not in seen["body"]

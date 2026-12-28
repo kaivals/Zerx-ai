@@ -52,7 +52,8 @@ async def personal_keys(db: AsyncSession, user_id: int) -> dict[str, tuple[str, 
     if not settings.zerx_user_connections:
         return {}
     out = {}
-    rows = await db.execute(select(ProviderConnection).where(ProviderConnection.user_id == user_id)
+    rows = await db.execute(select(ProviderConnection).where(ProviderConnection.user_id == user_id,
+                                                             ProviderConnection.provider != "gmail")  # not an AI key
                             .order_by(ProviderConnection.created_at.desc(), ProviderConnection.id.desc()))
     for c in rows.scalars():
         try:
@@ -86,7 +87,8 @@ def _out(c: ProviderConnection) -> dict:
 
 @router.get("")
 async def list_connections(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    rows = await db.execute(select(ProviderConnection).where(ProviderConnection.user_id == user.id))
+    rows = await db.execute(select(ProviderConnection).where(ProviderConnection.user_id == user.id,
+                                                             ProviderConnection.provider != "gmail"))  # see /gmail
     return {"enabled": settings.zerx_user_connections, "connections": [_out(c) for c in rows.scalars()]}
 
 

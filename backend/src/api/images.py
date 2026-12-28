@@ -24,8 +24,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/images", tags=["images"])
 
 MODEL = "@cf/black-forest-labs/flux-1-schnell"          # fallback only: lower quality (~40 neurons)
-REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"     # every image: better prompts and text (~110 neurons)
-SIZE = 1024  # FLUX.2 klein bills 1 MP minimum, so 1024x1024 costs the same as smaller
+REF_MODEL = "@cf/black-forest-labs/flux-2-dev"          # every image: best quality and text (~170 neurons, ~20 s)
+SIZE = 1024  # 4 output tiles of 512x512
 REF = "REF:"  # older instructions asked the model to prefix this; stripped if it still does
 
 INSTRUCTIONS = """
@@ -79,7 +79,7 @@ async def _generate(prompt: str) -> bytes:
 
 
 async def _generate_from(prompt: str, reference: bytes | None = None) -> bytes:
-    """FLUX.2 klein (always multipart, per Cloudflare's FLUX.2 docs), with the user's picture as reference image 0."""
+    """FLUX.2 dev (always multipart, per Cloudflare's FLUX.2 docs), with the user's picture as reference image 0."""
     form = {"prompt": (None, prompt[:2048]), "width": (None, str(SIZE)), "height": (None, str(SIZE))}
     if reference is not None:
         im = Image.open(io.BytesIO(reference))
@@ -89,7 +89,7 @@ async def _generate_from(prompt: str, reference: bytes | None = None) -> bytes:
         form["input_image_0"] = ("reference.png", buf.getvalue(), "image/png")
     url = (f"https://api.cloudflare.com/client/v4/accounts/{settings.zerx_cloudflare_account_id}"
            f"/ai/run/{REF_MODEL}")
-    async with httpx.AsyncClient(timeout=90) as client:
+    async with httpx.AsyncClient(timeout=120) as client:
         r = await client.post(url, headers={"Authorization": f"Bearer {settings.zerx_cloudflare_api_token}"}, files=form)
     if r.status_code != 200:
         logger.warning("Reference image generation failed: %s %s", r.status_code, r.text[:300])

@@ -89,6 +89,7 @@ from src.api.memory import router as memory_router
 from src.api.tasks import router as tasks_router, run_tasks_forever
 from src.api.images import router as images_router
 from src.api.google_auth import router as google_router
+from src.api.gmail import router as gmail_router
 from src.api.chat import router as chat_router
 from src.api.admin import router as admin_router
 from src.api.usage import router as usage_router
@@ -108,6 +109,7 @@ app.include_router(tasks_router, prefix="/api")
 app.include_router(images_router, prefix="/api")
 app.include_router(connections_router, prefix="/api")
 app.include_router(google_router, prefix="/api")
+app.include_router(gmail_router, prefix="/api")
 
 
 @app.get("/api/health")
