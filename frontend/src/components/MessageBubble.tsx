@@ -4,6 +4,17 @@ import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import styles from './MessageBubble.module.css'
+import { files as filesApi } from '../utils/api'
+
+/** Images ZERX created are private files: fetch a short-lived link for each. */
+function ZerxImage({ id, alt }: { id: number; alt: string }) {
+  const [src, setSrc] = React.useState<string | null>(null)
+  const [failed, setFailed] = React.useState(false)
+  React.useEffect(() => { filesApi.url(id).then(r => setSrc(r.url)).catch(() => setFailed(true)) }, [id])
+  if (failed) return <span className={styles.imageNote}>(image unavailable)</span>
+  if (!src) return <span className={styles.imageLoading} aria-label="Loading image" />
+  return <a href={src} target="_blank" rel="noreferrer"><img className={styles.image} src={src} alt={alt} loading="lazy" /></a>
+}
 
 interface Props {
   role: 'user' | 'assistant'
@@ -28,6 +39,10 @@ export default function MessageBubble({ role, content, streaming, files }: Props
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
+                img({ src, alt }: any) {
+                  const m = /^\/zerx-file\/(\d+)$/.exec(src || '')
+                  return m ? <ZerxImage id={Number(m[1])} alt={alt || ''} /> : <img src={src} alt={alt || ''} loading="lazy" />
+                },
                 code({ node, className, children, ...props }: any) {
                   const match = /language-(\w+)/.exec(className || '')
                   const isInline = !match

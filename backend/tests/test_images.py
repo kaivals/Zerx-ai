@@ -1,0 +1,54 @@
+"""Vision (images reach the model) and image creation (Cloudflare FLUX, stored in R2, daily limits)."""
+from src.api import images
+from src.config.settings import settings
+from tests.conftest import _new_user
+from tests.test_files import upload
+from tests.test_gateway import gw, stream  # noqa: F401  (gw is a fixture)
+from tests.test_providers import entry
+
+JPEG = b"\xff\xd8\xff\xe0fake-jpeg-bytes"
+
+
+async def test_uploaded_image_is_shown_to_the_model(client, gw):
+    setup, fakes = gw
+    setup(eligible=[entry("p1::text-only", "p1", weight=0.9), entry("p2::sees", "p2", caps=("general", "vision"))])
+    h = await _new_user(client)
+    att = (await upload(client, h, name="shot.png", data=b"\x89PNGfake", ctype="image/png")).json()["attachment"]
+    await client.post("/api/chat/stream", headers=h, json={"message": "what is in this?", "attachment_ids": [att["id"]]})
+    assert not fakes["p1"].calls  # the text-only model is skipped
+    sent = fakes["p2"].calls[-1].messages[-1]
+    assert sent.images and sent.images[0].startswith("data:image/png;base64,")
+    assert "content not available" not in sent.content
+
+
+async def test_image_created_stored_and_limited(client, gw, monkeypatch):
+    _, fakes = gw
+    monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
+    monkeypatch.setattr(settings, "zerx_cloudflare_api_token", "tok")
+    monkeypatch.setattr(settings, "zerx_user_max_images_per_day", 1)
+    prompts = []
+
+    async def fake_generate(prompt):
+        prompts.append(prompt)
+        return JPEG
+    monkeypatch.setattr(images, "_generate", fake_generate)
+    h = await _new_user(client)
+    fakes["p1"].outcomes = ["Here you go![[image: a red fox in snow]]"] * 2
+    r, ev = await stream(client, h, msg="draw a fox")
+    assert "[[image:" in fakes["p1"].calls[-1].messages[0].content  # instructions present when enabled
+    text = "".join(e.get("content", "") for e in ev if e["type"] == "delta")
+    assert prompts == ["a red fox in snow"] and "[[image" not in text
+    fid = int(text.split("/zerx-file/")[1].rstrip(")"))
+    assert (await client.get(f"/api/files/download/{fid}", headers=h)).content == JPEG
+    other = await _new_user(client)
+    assert (await client.get(f"/api/files/download/{fid}", headers=other)).status_code == 404
+    r, ev = await stream(client, h, msg="another")
+    text = "".join(e.get("content", "") for e in ev if e["type"] == "delta")
+    assert "today's limit" in text and len(prompts) == 1
+
+
+async def test_image_instructions_absent_when_not_configured(client, gw):
+    _, fakes = gw
+    h = await _new_user(client)
+    await stream(client, h)
+    assert "[[image:" not in fakes["p1"].calls[-1].messages[0].content

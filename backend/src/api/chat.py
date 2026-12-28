@@ -18,7 +18,7 @@ from src.models.db import get_db, User, Conversation, Message
 from src.auth.dependencies import get_current_user
 from src.api.files import link_attachments, attachment_context, image_urls
 from src.api.connections import personal_keys
-from src.api import memory, tasks
+from src.api import images as image_gen, memory, tasks
 from src.quota import fair_use
 from src.router.model_router import (
     route_and_complete, NoEligibleModelError, AllProvidersCapacityError, InputTooLongError
@@ -171,10 +171,12 @@ async def send_message(
                 images=images,
                 stream=False,
                 own_keys=own_keys,
-                system_extra=memory.system_block(mems) + tasks.system_block(body.timezone),
+                system_extra=memory.system_block(mems) + tasks.system_block(body.timezone) + image_gen.system_block(),
             )
         mf = memory.MemoryFilter()
         response.content = (mf.feed(response.content) + mf.finish()).rstrip()
+        if mf.images:
+            response.content += await image_gen.create(db, current_user.id, conv_id, mf.images[0])
         await memory.save(db, current_user.id, mf.facts)
         for raw in mf.schedules:
             await tasks.create_from_marker(db, current_user.id, raw, body.timezone)
@@ -264,7 +266,7 @@ async def stream_message(
                     images=images,
                     stream=True,
                     own_keys=own_keys,
-                    system_extra=memory.system_block(mems) + tasks.system_block(body.timezone),
+                    system_extra=memory.system_block(mems) + tasks.system_block(body.timezone) + image_gen.system_block(),
                 )
                 model_id_used, provider_used = stream.model.model_id, stream.model.provider
                 model_name = stream.model.display_name
@@ -284,6 +286,12 @@ async def stream_message(
             logger.error("Stream error: %s", e, exc_info=True)
             yield f"data: {json.dumps({'type': 'error', 'detail': 'An unexpected error occurred'})}\n\n"
             return
+
+        if mf.images:  # one per reply
+            async with db.begin():
+                picture = await image_gen.create(db, current_user.id, conv_id, mf.images[0])
+            full_content.append(picture)
+            yield f"data: {json.dumps({'type': 'delta', 'content': picture})}\n\n"
 
         # Save complete assistant message
         final_content = "".join(full_content).rstrip()

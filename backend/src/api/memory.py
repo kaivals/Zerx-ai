@@ -33,11 +33,12 @@ def system_block(memories: list[str]) -> str:
 
 
 SCHEDULE = "[[schedule:"
+IMAGE = "[[image:"
 
 
 class MemoryFilter:
     """Removes hidden [[remember: …]] / [[schedule: …]] lines from a streamed reply and collects them."""
-    MARKS = (MARK, SCHEDULE)
+    MARKS = (MARK, SCHEDULE, IMAGE)
 
     def __init__(self):
         self.buf, self.found = "", {m: [] for m in self.MARKS}
@@ -45,6 +46,10 @@ class MemoryFilter:
     @property
     def facts(self) -> list[str]:
         return self.found[MARK]
+
+    @property
+    def images(self) -> list[str]:
+        return self.found[IMAGE]
 
     @property
     def schedules(self) -> list[str]:
