@@ -46,7 +46,7 @@ export default function AdminPage() {
         <Link to="/" className={t.back}>← Back to chat</Link>
         <div className={s.header}>
           <h1 className={t.title}>Admin dashboard</h1>
-          <Link className={s.btn} to="/admin/traces" style={{ textDecoration: 'none' }}>Traces: how the AI answered →</Link>
+          <Link className={s.btn} to="/admin/traces" style={{ textDecoration: 'none' }}>Traces →</Link>
           <Link className={s.btn} to="/admin/limits" style={{ textDecoration: 'none' }}>Limits →</Link>
           <button className={s.btn} disabled={busy} onClick={() => act(admin.refreshProviders)}>
             {busy ? 'Working…' : 'Re-check providers'}

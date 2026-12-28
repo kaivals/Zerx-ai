@@ -340,14 +340,14 @@ export default function ChatPage() {
           {messages.length === 0 && (
             <div className={styles.empty}>
               <img src="/icons/icon-192.png" alt="ZERX" className={styles.emptyLogo} />
-              <p className={styles.emptyText}>How can I help you today?</p>
+              <p className={styles.emptyText}>What should ZERX do?</p>
               <ConnectHint />
               <div className={styles.suggestions}>
                 {[
-                  'Explain how neural networks work',
-                  'Write a Python function to merge two sorted lists',
-                  'What are the pros and cons of TypeScript?',
-                  'Help me debug my React component',
+                  'Summarise my unread emails',
+                  'Remind me every weekday at 9am to plan my day',
+                  'Make a logo for a tea shop called Chai Corner',
+                  "What's the weather in Ahmedabad this week?",
                 ].map(s => (
                   <button key={s} className={styles.suggestion} onClick={() => { setInput(s); textareaRef.current?.focus() }}>
                     {s}
@@ -464,7 +464,7 @@ export default function ChatPage() {
           </div>
           <UsageMeter usage={myUsage} />
           <p className={styles.disclaimer}>
-            ZERX is powered by free AI models. Responses may vary in quality.
+            ZERX can make mistakes. Check anything important.
           </p>
         </div>
       </div>
