@@ -36,7 +36,7 @@ export default function RegisterPage() {
     <div className={styles.page}>
       <div className={styles.card}>
         <div className={styles.logo}>ZERX</div>
-        <p className={styles.subtitle}>Create your account</p>
+        <p className={styles.subtitle}>Set up your personal agent</p>
 
         <GoogleButton />
 

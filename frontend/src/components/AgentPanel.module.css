@@ -1,3 +1,7 @@
+/* Hallmark · shape: app screen · genre: atmospheric · theme: Lumen (deal 1/3, seed personal-agent-app-chats-c549·ae60a972·2026-12-28·r0) · redesign: restyle
+ * nav: kept (icon rail, chat list, agent panel) · signature: the chat with its agent, the brass send · states: loading, empty, error, full (as the app has them)
+ * axes: dark/roman-serif/warm · posture: restrained · contrast: pass · lumen: night · v2.0.0 */
+/* Hallmark · pre-emit critique: P3 H3 E4 S4 R4 V3 · weakest: P, the layout is kept at restyle depth; a full redesign would recompose the screens */
 .panel {
   position: relative; width: 352px; flex-shrink: 0; overflow-y: auto;
   border-left: 1px solid var(--border); background: var(--bg-secondary);
@@ -15,7 +19,7 @@
   width: 128px; height: 128px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: var(--bg-secondary); border: 1px solid var(--border);
-  box-shadow: 0 6px 24px rgba(107, 77, 255, 0.12);
+  box-shadow: var(--shadow);
 }
 .avatar img { width: 78px; height: 78px; border-radius: 22px; animation: breathe 5s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(1.04); } }
@@ -33,8 +37,8 @@
   border: none; border-radius: 999px; padding: 0.45rem; background: transparent; color: var(--text-secondary);
 }
 .tab:hover { color: var(--text-primary); }
-.tabOn { background: var(--bg-secondary); color: var(--text-primary); box-shadow: 0 1px 4px rgba(20, 20, 30, 0.08); }
-.tabSep { width: 1px; height: 18px; background: #d6d6db; }
+.tabOn { background: var(--bg-secondary); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.tabSep { width: 1px; height: 18px; background: var(--border-strong); }
 
 .body { display: flex; flex-direction: column; gap: 0.8rem; }
 .help, .muted { color: var(--text-muted); font-size: 0.82rem; }
@@ -60,13 +64,13 @@
 .paused { opacity: 0.55; }
 .calTile, .clockTile {
   position: relative; width: 40px; height: 40px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center; color: #8a8a92;
+  display: flex; align-items: center; justify-content: center; color: var(--text-muted);
 }
 .clockTile { border-radius: 50%; background: var(--bg-tertiary); color: var(--text-secondary); }
 .badge {
   position: absolute; right: 0; bottom: 2px; width: 17px; height: 17px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: #f5a623; color: #fff; border: 2px solid var(--bg-secondary);
+  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--bg-secondary);
 }
 .taskMain { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; line-height: 1.4; }
 .taskMain strong { font-weight: 600; }
@@ -90,9 +94,9 @@
   flex: 1; min-width: 0; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border);
   border-radius: 10px; padding: 0.5rem 0.65rem; font-size: 16px;
 }
-.input:focus { outline: none; border-color: var(--accent); }
-.addBtn { background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 0 0.9rem; font-weight: 600; }
-.addBtn:disabled { opacity: 0.5; }
+.input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -1px; }
+.addBtn { background: var(--accent); color: var(--accent-ink); border: none; border-radius: 10px; padding: 0 0.9rem; font-weight: 600; }
+.addBtn:disabled { opacity: 0.55; cursor: not-allowed; }
 .item {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem;
   background: var(--bg-hover); border-radius: 12px; padding: 0.6rem 0.75rem;

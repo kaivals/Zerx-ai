@@ -362,7 +362,7 @@ export default function ChatPage() {
               <span className={styles.convFilesLabel}>Files in this conversation</span>
               {convFiles.map(f => (
                 <button key={f.id} className={styles.chip} onClick={() => openFile(f.id)} title="Open">
-                  📎 {f.filename}
+                  {f.filename}
                 </button>
               ))}
             </div>
@@ -373,12 +373,12 @@ export default function ChatPage() {
               <MessageBubble role={msg.role} content={msg.content} streaming={msg.streaming} files={msg.files} steps={msg.steps} />
               {msg.scheduled?.map(t => (
                 <button key={t.id} className={styles.remembered} onClick={() => { if (!panelOpen) togglePanel() }}>
-                  ⏰ Scheduled: {t.title}{t.next_run_at ? ` · ${when(t.next_run_at)}` : ''}
+                  Scheduled: {t.title}{t.next_run_at ? ` · ${when(t.next_run_at)}` : ''}
                 </button>
               ))}
               {msg.remembered && (
                 <button className={styles.remembered} onClick={() => { if (!panelOpen) togglePanel() }}>
-                  🧠 Saved to memory: {msg.remembered.join(' · ')}
+                  Saved to memory: {msg.remembered.join(', ')}
                 </button>
               )}
             </React.Fragment>
@@ -393,7 +393,7 @@ export default function ChatPage() {
             <div className={styles.pendingFiles}>
               {pending.map(p => (
                 <div key={p.key} className={`${styles.chip} ${p.error ? styles.chipError : ''}`} title={p.error || p.name}>
-                  <span className={styles.chipName}>📎 {p.name}</span>
+                  <span className={styles.chipName}>{p.name}</span>
                   {p.error
                     ? <span className={styles.chipStatus}>{p.error}</span>
                     : !p.attachment && <span className={styles.chipStatus}>{Math.round(p.progress * 100)}%</span>}

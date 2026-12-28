@@ -183,7 +183,7 @@ export default function AgentPanel({ tick, tab, onTab: setTab, onClose, onTasksR
               ))}
             </ul>
           )}
-          <Link className={s.link} to="/connections">Manage connectors →</Link>
+          <Link className={s.link} to="/connections">Manage connectors</Link>
         </div>
       )}
     </aside>

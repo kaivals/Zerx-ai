@@ -73,7 +73,7 @@ function GmailCard({ onNotice, onError }: { onNotice: (m: string) => void; onErr
   return (
     <article className={`${s.card} ${st?.connected ? s.cardOn : ''}`}>
       <div className={s.cardTop}>
-        <img className={s.logo} src="https://www.gstatic.com/images/branding/product/1x/gmail_2020q4_48dp.png" alt="" style={{ background: '#fff', objectFit: 'contain', padding: 4 }} />
+        <img className={s.logo} src="https://www.gstatic.com/images/branding/product/1x/gmail_2020q4_48dp.png" alt="" style={{ background: 'var(--on-brand)', objectFit: 'contain', padding: 4 }} />
         <div className={s.cardName}><strong>Gmail</strong><span className={s.muted}>Google</span></div>
         <span className={`${s.badge} ${s.badgeFree}`}>Free</span>
       </div>
@@ -176,7 +176,7 @@ function KeySheet({ c, conn, onClose, onSaved }: {
             <div className={s.keyRow}>
               <input className={s.input} type={reveal ? 'text' : 'password'} value={key} autoComplete="off" spellCheck={false}
                 placeholder={conn ? `Current key ${conn.key_hint}` : 'Paste your API key'} onChange={e => { setKey(e.target.value); setModels(conn ? models : null) }} />
-              <button className={s.iconBtn} onClick={() => setReveal(r => !r)} aria-label={reveal ? 'Hide key' : 'Show key'}>{reveal ? '🙈' : '👁'}</button>
+              <button className={s.iconBtn} onClick={() => setReveal(r => !r)} aria-label={reveal ? 'Hide key' : 'Show key'}>{reveal ? 'Hide' : 'Show'}</button>
             </div>
             {key.trim() && <button className={s.ghostBtn} disabled={busy} onClick={() => check()}>{busy ? 'Checking…' : 'Check key'}</button>}
           </li>
@@ -198,7 +198,7 @@ function KeySheet({ c, conn, onClose, onSaved }: {
             {busy ? 'Saving…' : conn ? 'Save changes' : `Connect ${c.name}`}
           </button>
         </footer>
-        <p className={s.fine}>🔒 Your key is checked with {c.company}, stored encrypted, used only for your chats, and never shown again in full.</p>
+        <p className={s.fine}>Your key is checked with {c.company}, stored encrypted, used only for your chats, and never shown again in full.</p>
       </aside>
     </div>
   )
@@ -258,7 +258,7 @@ export default function ConnectionsPage() {
             first. If one fails or runs out, ZERX tries the next, then its free shared models.
           </p>
           <div className={s.trust}>
-            <span>🔒 Encrypted on the server</span><span>👁 Never shown in full</span><span>💬 Used only for your chats</span><span>⏏ Disconnect any time</span>
+            <span>Encrypted on the server</span><span>Never shown in full</span><span>Used only for your chats</span><span>Disconnect any time</span>
           </div>
         </header>
 

@@ -86,10 +86,12 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
           <span>{n(t.input_tokens)} in / {n(t.output_tokens)} out tokens</span>
           <span>{t.neurons} neurons</span>
         </div>
-        <p className={s.muted}>
-          {t.user} · {new Date(t.created_at).toLocaleString()} · task: {t.task_type ?? '—'} · model: {t.model ?? '—'}
-          {t.provider ? ` (${t.provider})` : ''}
-        </p>
+        <div className={`${s.facts} ${s.muted}`}>
+          <span>{t.user}</span>
+          <span>{new Date(t.created_at).toLocaleString()}</span>
+          <span>task: {t.task_type ?? '—'}</span>
+          <span>model: {t.model ?? '—'}{t.provider ? ` (${t.provider})` : ''}</span>
+        </div>
         {t.error && <p className={s.errorBox}>{t.error}</p>}
 
         <h3 className={s.h3}>How ZERX answered</h3>

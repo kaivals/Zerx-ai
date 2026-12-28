@@ -62,7 +62,7 @@ export default function MessageBubble({ role, content, streaming, files, steps }
       {role === 'assistant' && <img className={styles.avatar} src="/icons/icon-192.png" alt="ZERX" width={32} height={32} />}
       <div className={styles.bubble}>
         {files && files.length > 0 && (
-          <div className={styles.files}>{files.map(f => <span key={f} className={styles.file}>📎 {f}</span>)}</div>
+          <div className={styles.files}>{files.map(f => <span key={f} className={styles.file}>{f}</span>)}</div>
         )}
         {steps && steps.length > 0 && <Steps steps={steps} />}
         {role === 'assistant' ? (

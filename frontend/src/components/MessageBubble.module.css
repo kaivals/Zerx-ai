@@ -9,7 +9,7 @@
 .wrapper.assistant { gap: 0.6rem; align-items: flex-start; }
 .avatar {
   width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; margin-top: 2px;
-  box-shadow: 0 2px 8px rgba(107, 77, 255, 0.25);
+  
 }
 
 .bubble { min-width: 0; max-width: 88%; }
@@ -67,8 +67,8 @@
 }
 
 .markdown blockquote {
-  border-left: 3px solid var(--accent);
-  padding-left: 1rem;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 0.5rem 1rem;
   color: var(--text-secondary);
   margin: 0.75rem 0;
 }
@@ -136,7 +136,7 @@
 .imageNote { color: var(--text-muted); font-size: 0.85rem; }
 
 .markdown p code, .markdown li code {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--bg-tertiary);
   color: var(--accent);
 }
 .markdown pre, .markdown pre + div { border-radius: 14px; }
@@ -153,3 +153,6 @@
 @keyframes stepSpin { to { transform: rotate(360deg); } }
 .stepDetail { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .stepDetail::before { content: '· '; }
+
+/* Replies keep their own case and the body face; the serif voice is for page titles only. */
+.markdown h1, .markdown h2, .markdown h3 { font-family: var(--font-body); font-weight: 600; letter-spacing: 0; text-transform: none; text-wrap: balance; }

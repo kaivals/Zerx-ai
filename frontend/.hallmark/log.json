@@ -1,0 +1,14 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "restyle",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "lumen",
+  "axes": "dark/roman-serif/warm",
+  "signature": "the chat with its agent, the brass send",
+  "prompt": "a personal AI agent app: chats, your own agents and skills, scheduled tasks, memory, Gmail and AI connections",
+  "waived": [],
+  "date": "2026-12-28"
+ }
+]

@@ -3,9 +3,9 @@
   top: 0; left: 0; right: 0;
   z-index: 100;
   padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
-  background: #fff4e0;
-  color: #7a4f00;
-  border-bottom: 1px solid #f3d9a4;
+  background: var(--tint-warn);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
   font-size: 0.85rem;
   text-align: center;
 }
@@ -32,7 +32,7 @@
 .installText strong { color: var(--text-primary); }
 .installText b { color: var(--text-primary); font-weight: 600; }
 .installBtn {
-  background: var(--accent); color: #fff; border: none; border-radius: var(--radius-sm);
+  background: var(--accent); color: var(--accent-ink); border: none; border-radius: var(--radius-sm);
   padding: 0.45rem 0.9rem; font-size: 0.85rem; font-weight: 600; flex-shrink: 0;
 }
 .installBtn:hover { background: var(--accent-hover); }

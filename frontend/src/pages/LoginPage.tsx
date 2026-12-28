@@ -31,7 +31,7 @@ export default function LoginPage() {
     <div className={styles.page}>
       <div className={styles.card}>
         <div className={styles.logo}>ZERX</div>
-        <p className={styles.subtitle}>Sign in to your account</p>
+        <p className={styles.subtitle}>Sign in to your personal agent</p>
 
         <GoogleButton />
 

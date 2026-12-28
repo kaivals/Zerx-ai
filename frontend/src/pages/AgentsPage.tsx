@@ -54,7 +54,7 @@ export default function AgentsPage() {
         {error && <p className={s.error}>{error}</p>}
 
         <section className={s.card}>
-          <h2 className={s.group}>✨ Create an agent from a description</h2>
+          <h2 className={s.group}>Create an agent from a description</h2>
           <textarea className={a.area} rows={3} value={idea} onChange={e => setIdea(e.target.value)} maxLength={1000}
             placeholder="e.g. An agent that finds Ahmedabad job openings every morning and drafts applications" />
           <div className={a.actions}>
