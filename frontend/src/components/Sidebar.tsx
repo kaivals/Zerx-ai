@@ -32,7 +32,6 @@ function shortDate(iso: string) {
 export default function Sidebar({
   open, conversations, activeId, onNew, onSelect, onDelete, onToggle, onOpenPanel, activePanel, user, onLogout,
 }: Props) {
-  const on = (key: PanelTab | 'chat') => `${styles.railBtn} ${(activePanel ?? 'chat') === key ? styles.railOn : ''}`
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -47,53 +46,40 @@ export default function Sidebar({
     ? conversations.filter(c => (c.title || 'Untitled').toLowerCase().includes(query.trim().toLowerCase()))
     : conversations
 
+  const item = (key: PanelTab | 'chat') => `${styles.navItem} ${(activePanel ?? 'chat') === key ? styles.navOn : ''}`
+  const initial = user?.display_name?.[0]?.toUpperCase() ?? '?'
+
   return (
     <aside className={`${styles.sidebar} ${open ? styles.open : styles.closed}`}>
-      {/* Icon rail */}
-      <nav className={styles.rail} aria-label="ZERX">
-        <img src="/icons/icon-192.png" alt="ZERX" className={styles.logo} />
-        <button className={on('chat')} title="Chats" aria-label="Chats" onClick={onNew}><Icon name="chat" /></button>
-        <button className={styles.railBtn} title="Search chats" aria-label="Search chats" onClick={() => searchRef.current?.focus()}><Icon name="search" /></button>
-        <button className={on('tasks')} title="Scheduled tasks" aria-label="Scheduled tasks" onClick={() => onOpenPanel('tasks')}><Icon name="tasks" /></button>
-        <button className={on('memory')} title="Memory" aria-label="Memory" onClick={() => onOpenPanel('memory')}><Icon name="bulb" /></button>
-        <Link className={styles.railBtn} to="/agents" title="Agents & skills" aria-label="Agents and skills"><Icon name="bot" /></Link>
-        <Link className={styles.railBtn} to="/connections" title="Connections" aria-label="Connections"><Icon name="plug" /></Link>
-        <span className={styles.railSep} />
-        {user?.role === 'admin' && <Link className={styles.railBtn} to="/admin" title="Admin dashboard" aria-label="Admin dashboard"><Icon name="chart" /></Link>}
-        <Link className={styles.railBtn} to="/settings/tokens" title="API tokens" aria-label="API tokens"><Icon name="key" /></Link>
-        <button className={styles.railBtn} title="New chat" aria-label="New chat" onClick={onNew}><Icon name="plusBox" /></button>
+      <div className={styles.brand}>
+        <button className={styles.brandBtn} onClick={onToggle} title={open ? 'Collapse sidebar' : 'Expand sidebar'}
+          aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={open}>
+          <img src="/icons/icon-192.png" alt="" className={styles.logo} />
+          <span className={styles.label}>ZERX</span>
+        </button>
+        <button className={`${styles.iconBtn} ${styles.label}`} onClick={onToggle} title="Collapse sidebar" aria-label="Collapse sidebar"><Icon name="panel" size={18} /></button>
+      </div>
 
-        <div className={styles.railBottom} ref={menuRef}>
-          <button className={styles.railBtn} title="Account" aria-label="Account" aria-expanded={menu} onClick={() => setMenu(m => !m)}><Icon name="menu" /></button>
-          {menu && (
-            <div className={styles.menu} role="menu">
-              <div className={styles.menuUser}>
-                <span className={styles.avatar}>{user?.display_name?.[0]?.toUpperCase() ?? '?'}</span>
-                <span className={styles.menuText}><strong>{user?.display_name}</strong><small>{user?.email}</small></span>
-              </div>
-              <button role="menuitem" className={styles.menuItem} onClick={onLogout}><Icon name="logout" size={18} /> Sign out</button>
-            </div>
-          )}
-        </div>
+      <button className={styles.newChat} onClick={onNew} title="New chat" aria-label="New chat">
+        <Icon name="plus" size={18} /><span className={styles.label}>New chat</span>
+      </button>
+
+      <nav className={styles.nav} aria-label="ZERX">
+        <button className={item('chat')} title="Chats" onClick={onNew}><Icon name="chat" size={19} /><span className={styles.label}>Chats</span></button>
+        <button className={item('tasks')} title="Scheduled tasks" onClick={() => onOpenPanel('tasks')}><Icon name="clock" size={19} /><span className={styles.label}>Scheduled</span></button>
+        <button className={item('memory')} title="Memory" onClick={() => onOpenPanel('memory')}><Icon name="bulb" size={19} /><span className={styles.label}>Memory</span></button>
+        <Link className={styles.navItem} to="/agents" title="Agents & skills"><Icon name="bot" size={19} /><span className={styles.label}>Agents &amp; skills</span></Link>
+        <Link className={styles.navItem} to="/connections" title="Connections"><Icon name="plug" size={19} /><span className={styles.label}>Connections</span></Link>
+        {user?.role === 'admin' && <Link className={styles.navItem} to="/admin" title="Admin dashboard"><Icon name="chart" size={19} /><span className={styles.label}>Admin</span></Link>}
+        <Link className={styles.navItem} to="/settings/tokens" title="API tokens"><Icon name="key" size={19} /><span className={styles.label}>API tokens</span></Link>
       </nav>
 
-      {/* Chat list */}
       <div className={styles.listCol}>
-        <div className={styles.top}>
-          <label className={styles.search}>
-            <Icon name="search" size={18} />
-            <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" aria-label="Search chats" />
-          </label>
-          <button className={styles.iconBtn} onClick={onToggle} title="Close sidebar" aria-label="Close sidebar"><Icon name="close" size={18} /></button>
-        </div>
-
-        <button className={`${styles.main} ${activeId === undefined ? styles.active : ''}`} onClick={onNew}>Main chat</button>
-
-        <div className={styles.sectionHead}>
-          <span>Side chats</span>
-          <button className={styles.iconBtn} onClick={onNew} title="New chat" aria-label="New chat"><Icon name="plus" size={18} /></button>
-        </div>
-
+        <label className={styles.search}>
+          <Icon name="search" size={16} />
+          <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats" />
+        </label>
+        <div className={styles.sectionHead}>Recent</div>
         <div className={styles.list}>
           {shown.length === 0 && <p className={styles.empty}>{query ? 'No chats match' : 'No chats yet'}</p>}
           {shown.map(conv => (
@@ -103,10 +89,22 @@ export default function Sidebar({
                 <span className={styles.itemDate}>{shortDate(conv.updated_at)}</span>
               </button>
               <button className={styles.deleteBtn} onClick={e => { e.stopPropagation(); onDelete(conv.id) }}
-                title="Delete chat" aria-label={`Delete ${conv.title || 'chat'}`}><Icon name="dots" size={18} /></button>
+                title="Delete chat" aria-label={`Delete ${conv.title || 'chat'}`}><Icon name="close" size={15} /></button>
             </div>
           ))}
         </div>
+      </div>
+
+      <div className={styles.me} ref={menuRef}>
+        <button className={styles.meBtn} title="Account" aria-label="Account" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
+          <span className={styles.avatar}>{initial}</span>
+          <span className={`${styles.menuText} ${styles.label}`}><strong>{user?.display_name}</strong><small>{user?.email}</small></span>
+        </button>
+        {menu && (
+          <div className={styles.menu} role="menu">
+            <button role="menuitem" className={styles.menuItem} onClick={onLogout}><Icon name="logout" size={18} /> Sign out</button>
+          </div>
+        )}
       </div>
     </aside>
   )

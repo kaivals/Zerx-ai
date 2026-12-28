@@ -68,15 +68,7 @@ export default function ChatPage() {
   const [pickedAgent, setPickedAgent] = useState<number | null>(() => Number(localStorage.getItem('zerx:agent')) || null)
   const [convAgent, setConvAgent] = useState<number | null>(null)  // the open chat's agent
   useEffect(() => { agentsApi.list().then(r => setAgents(r.agents)).catch(() => {}) }, [])
-  const [plusOpen, setPlusOpen] = useState(false)   // the + menu under the message box
-  const [searchOn, setSearchOn] = useState(false)   // "Web search" picked: every message searches until turned off
-  const plusRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {  // close the + menu on any click outside it
-    if (!plusOpen) return
-    const close = (e: MouseEvent) => { if (!plusRef.current?.contains(e.target as Node)) setPlusOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [plusOpen])
+  const [searchOn, setSearchOn] = useState(false)   // "Web" chip on: every message searches until turned off
   // Set when our own stream creates a conversation: its messages are already on screen.
   const createdByStreamRef = useRef<number | undefined>(undefined)
 
@@ -293,6 +285,62 @@ export default function ChatPage() {
     navigate('/login')
   }
 
+  const hour = new Date().getHours()
+  const greeting = hour < 5 ? 'Up late.' : hour < 12 ? 'Good morning.' : hour < 17 ? 'Good afternoon.' : 'Good evening.'
+  const title = activeConvId ? conversations.find(c => c.id === activeConvId)?.title : undefined
+  const fresh = messages.length === 0
+
+  const composer = (
+    <div className={styles.inputArea}>
+      {error && <p className={styles.errorBanner}>{error}</p>}
+      {pending.length > 0 && (
+        <div className={styles.pendingFiles}>
+          {pending.map(p => (
+            <div key={p.key} className={`${styles.chip} ${p.error ? styles.chipError : ''}`} title={p.error || p.name}>
+              <span className={styles.chipName}>{p.name}</span>
+              {p.error
+                ? <span className={styles.chipStatus}>{p.error}</span>
+                : !p.attachment && <span className={styles.chipStatus}>{Math.round(p.progress * 100)}%</span>}
+              <button className={styles.chipRemove} onClick={() => removePending(p)} aria-label={`Remove ${p.name}`}>×</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={styles.inputBox}>
+        <input ref={fileInputRef} type="file" multiple accept={ACCEPT} hidden onChange={e => addFiles(e.target.files)} />
+        <textarea
+          ref={textareaRef}
+          className={styles.textarea}
+          value={input}
+          onChange={e => { setInput(e.target.value); autoResize() }}
+          onKeyDown={handleKeyDown}
+          placeholder={searchOn ? 'Search the web…' : fresh ? 'Ask ZERX to do something…' : 'Reply or give ZERX a new task…'}
+          aria-label="Message"
+          rows={fresh ? 2 : 1}
+          disabled={sending}
+        />
+        <div className={styles.toolbar}>
+          <button className={styles.attachBtn} onClick={() => fileInputRef.current?.click()} disabled={sending}
+            title="Add photos & files" aria-label="Add photos and files">
+            <Icon name="paperclip" size={19} />
+          </button>
+          {myUsage?.web_search && (
+            <button className={`${styles.toolChip} ${searchOn ? styles.toolOn : ''}`} aria-pressed={searchOn}
+              onClick={() => { setSearchOn(v => !v); textareaRef.current?.focus() }} title="Search the web with every message">
+              <Icon name="globe" size={15} /> Web
+            </button>
+          )}
+          <button className={styles.sendBtn} onClick={handleSend} disabled={!input.trim() || sending || uploading}
+            title="Send (Enter)" aria-label="Send">
+            {sending ? <span className={styles.spinner} /> : <Icon name="send" size={18} />}
+          </button>
+        </div>
+      </div>
+      <UsageMeter usage={myUsage} />
+      <p className={styles.disclaimer}>ZERX can make mistakes. Check anything important.</p>
+    </div>
+  )
+
   return (
     <div className={styles.layout}>
       {/* Sidebar */}
@@ -315,10 +363,11 @@ export default function ChatPage() {
       {/* Main chat area */}
       <div className={styles.main}>
         {/* Top bar */}
-        <header className={styles.header}>
+        <header className={`${styles.header} ${fresh ? '' : styles.headerRule}`}>
           <button className={styles.menuBtn} onClick={() => setSidebarOpen(o => !o)} title="Chats" aria-label="Show chats">
             <Icon name="menu" />
           </button>
+          {title && <h2 className={styles.title}>{title}</h2>}
           <div className={styles.pills}>
             <AgentPicker agents={agents} current={activeConvId ? convAgent : pickedAgent} locked={!!activeConvId}
               onPick={id => {
@@ -326,7 +375,7 @@ export default function ChatPage() {
                 id ? localStorage.setItem('zerx:agent', String(id)) : localStorage.removeItem('zerx:agent')
                 if (activeConvId) newConversation()
               }} />
-            <button className={styles.pill} onClick={newConversation}><Icon name="plus" size={18} /> New chat</button>
+            <button className={`${styles.pill} ${styles.newPill}`} onClick={newConversation}><Icon name="plus" size={18} /> New chat</button>
             {!panelOpen && (
               <button className={styles.pill} onClick={togglePanel} title="Tasks, memory and connections">
                 <img src="/icons/icon-192.png" alt="" className={styles.pillLogo} /> Your ZERX
@@ -337,20 +386,23 @@ export default function ChatPage() {
 
         {/* Messages */}
         <div className={styles.messages}>
-          {messages.length === 0 && (
+          {fresh && (
             <div className={styles.empty}>
-              <img src="/icons/icon-192.png" alt="ZERX" className={styles.emptyLogo} />
-              <p className={styles.emptyText}>What should ZERX do?</p>
+              <h1 className={styles.greeting}>{greeting}<br /><em>What should ZERX handle?</em></h1>
+              <p className={styles.sub}>Your agent reads mail, sets reminders, makes images and searches the web.</p>
               <ConnectHint />
-              <div className={styles.suggestions}>
-                {[
-                  'Summarise my unread emails',
-                  'Remind me every weekday at 9am to plan my day',
-                  'Make a logo for a tea shop called Chai Corner',
-                  "What's the weather in Ahmedabad this week?",
-                ].map(s => (
-                  <button key={s} className={styles.suggestion} onClick={() => { setInput(s); textareaRef.current?.focus() }}>
-                    {s}
+              {composer}
+              <div className={styles.cards}>
+                {([
+                  ['mail', 'Triage my inbox', 'Summarise & draft replies', 'Summarise my unread emails and draft replies to the important ones'],
+                  ['clock', 'Set a reminder', '“Every weekday at 9”', 'Remind me every weekday at 9am to plan my day'],
+                  ['image', 'Make an image', 'Posters, logos, mockups', 'Make a logo for a tea shop called Chai Corner'],
+                  ['sun', 'Plan my day', 'Weather, mail, reminders', "Plan my day: today's weather in Ahmedabad, unread mail and my reminders"],
+                ] as const).map(([icon, name, hint, prompt]) => (
+                  <button key={name} className={styles.card} onClick={() => { setInput(prompt); textareaRef.current?.focus() }}>
+                    <span className={styles.cardIcon}><Icon name={icon} size={18} /></span>
+                    <strong>{name}</strong>
+                    <span>{hint}</span>
                   </button>
                 ))}
               </div>
@@ -386,87 +438,7 @@ export default function ChatPage() {
           <div ref={bottomRef} />
         </div>
 
-        {/* Input area */}
-        <div className={styles.inputArea}>
-          {error && <p className={styles.errorBanner}>{error}</p>}
-          {pending.length > 0 && (
-            <div className={styles.pendingFiles}>
-              {pending.map(p => (
-                <div key={p.key} className={`${styles.chip} ${p.error ? styles.chipError : ''}`} title={p.error || p.name}>
-                  <span className={styles.chipName}>{p.name}</span>
-                  {p.error
-                    ? <span className={styles.chipStatus}>{p.error}</span>
-                    : !p.attachment && <span className={styles.chipStatus}>{Math.round(p.progress * 100)}%</span>}
-                  <button className={styles.chipRemove} onClick={() => removePending(p)} aria-label={`Remove ${p.name}`}>×</button>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className={styles.inputBox}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={ACCEPT}
-              hidden
-              onChange={e => addFiles(e.target.files)}
-            />
-            <div className={styles.plusWrap} ref={plusRef}>
-              <button
-                className={styles.attachBtn}
-                onClick={() => myUsage?.web_search ? setPlusOpen(o => !o) : fileInputRef.current?.click()}
-                disabled={sending}
-                title={myUsage?.web_search ? 'Add files and more' : 'Attach files'}
-                aria-label={myUsage?.web_search ? 'Add files and more' : 'Attach files'}
-                aria-expanded={plusOpen}
-              >
-                <Icon name="plus" />
-              </button>
-              {plusOpen && (
-                <div className={styles.plusMenu} role="menu">
-                  <button role="menuitem" onClick={() => { setPlusOpen(false); fileInputRef.current?.click() }}>
-                    <Icon name="paperclip" size={18} /> Add photos & files
-                  </button>
-                  <button role="menuitemcheckbox" aria-checked={searchOn}
-                    onClick={() => { setSearchOn(v => !v); setPlusOpen(false); textareaRef.current?.focus() }}>
-                    <Icon name="globe" size={18} /> Web search {searchOn && <span className={styles.check}>✓</span>}
-                  </button>
-                </div>
-              )}
-            </div>
-            {searchOn && (
-              <button className={styles.toolChip} onClick={() => setSearchOn(false)} title="Turn off web search" aria-label="Turn off web search">
-                <Icon name="globe" size={15} /> Search <span aria-hidden="true">×</span>
-              </button>
-            )}
-            <textarea
-              ref={textareaRef}
-              className={styles.textarea}
-              value={input}
-              onChange={e => { setInput(e.target.value); autoResize() }}
-              onKeyDown={handleKeyDown}
-              placeholder={searchOn ? 'Search the web' : 'Message'}
-              rows={1}
-              disabled={sending}
-            />
-            <button
-              className={styles.sendBtn}
-              onClick={handleSend}
-              disabled={!input.trim() || sending || uploading}
-              title="Send (Enter)"
-            >
-              {sending ? (
-                <span className={styles.spinner} />
-              ) : (
-                <Icon name="send" size={18} />
-              )}
-            </button>
-          </div>
-          <UsageMeter usage={myUsage} />
-          <p className={styles.disclaimer}>
-            ZERX can make mistakes. Check anything important.
-          </p>
-        </div>
+        {!fresh && composer}
       </div>
       {panelOpen && <AgentPanel tick={panelTick} tab={panelTab} onTab={setPanelTab} onClose={togglePanel} onTasksRan={loadConversations} />}
     </div>

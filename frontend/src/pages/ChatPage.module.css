@@ -15,79 +15,80 @@
   position: relative;
 }
 
-/* Floating top bar: no title, pills on the right */
+/* Top bar: chat title left, pills right */
 .header {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 5;
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.5rem;
-  pointer-events: none;
+  display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; min-height: 56px;
+  padding: calc(0.6rem + env(safe-area-inset-top)) 1.25rem 0.6rem;
+  border-bottom: 1px solid transparent;
 }
-.header > * { pointer-events: auto; }
+.headerRule { border-bottom-color: var(--border); }
+.title { font: 500 0.95rem var(--font-body); margin: 0; max-width: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .menuBtn {
-  display: none;
-  background: var(--bg-secondary); border: 1px solid var(--border); color: var(--text-primary);
-  width: 42px; height: 42px; border-radius: 50%;
-  align-items: center; justify-content: center; box-shadow: var(--shadow);
+  display: none; flex-shrink: 0;
+  background: none; border: 1px solid var(--border); color: var(--text-primary);
+  width: 40px; height: 40px; border-radius: 10px;
+  align-items: center; justify-content: center;
 }
 
-.pills { margin-left: auto; display: flex; gap: 0.5rem; }
+.pills { margin-left: auto; display: flex; gap: 0.5rem; flex-shrink: 0; }
 .pill {
   display: inline-flex; align-items: center; gap: 0.45rem;
-  background: var(--bg-secondary); color: var(--text-primary);
+  background: none; color: var(--text-secondary);
   border: 1px solid var(--border); border-radius: 999px;
-  padding: 0.5rem 1rem; font-size: 0.92rem; 
+  padding: 0.45rem 0.9rem; font-size: 0.88rem;
+  transition: background var(--transition), color var(--transition);
 }
-.pill:hover { background: var(--bg-hover); }
+.pill:hover { background: var(--bg-hover); color: var(--text-primary); }
 .pillLogo { width: 18px; height: 18px; border-radius: 5px; }
 
 .messages {
   flex: 1;
   overflow-y: auto;
-  padding: 4.5rem 1.5rem 1rem;
+  padding: 1.5rem 1.5rem 1rem;
   display: flex;
   flex-direction: column;
+  gap: 0.75rem;
 }
 
-/* Empty state */
+/* Start screen: greeting, composer, cards */
 .empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem;
-  gap: 1rem;
-  margin: auto 0;
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.9rem; width: 100%; max-width: 760px; margin: auto; padding: 1.5rem 0 3rem;
 }
-.emptyLogo { width: 72px; height: 72px; border-radius: 20px;  }
-.emptyText { color: var(--text-primary); font-family: var(--font-display); font-size: 2.4rem; line-height: 1; letter-spacing: var(--tracking-display); text-transform: lowercase; text-wrap: balance; text-align: center; }
+.greeting {
+  font: var(--display-weight) clamp(2.4rem, 5vw, 3.5rem)/1.05 var(--font-display);
+  letter-spacing: var(--tracking-display); text-transform: none; text-align: center; text-wrap: balance; max-width: none; margin: 0;
+  animation: rise var(--dur-long) var(--ease-out) both;
+}
+.greeting em { color: var(--accent); }
+.sub { color: var(--text-muted); text-align: center; margin: 0 0 0.75rem; text-wrap: balance; }
+.empty .inputArea { padding: 0; max-width: none; animation: rise var(--dur-long) 60ms var(--ease-out) both; }
 
-.suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  justify-content: center;
-  max-width: 600px;
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; width: 100%; margin-top: 0.4rem; }
+.card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; text-align: left;
+  padding: 0.9rem; border: 1px solid var(--border); border-radius: 14px;
+  background: color-mix(in oklab, var(--bg-secondary) 55%, transparent); color: var(--text-primary);
+  transition: border-color var(--transition), transform var(--dur-short) var(--ease-out), background var(--transition);
+  animation: rise var(--dur-long) 120ms var(--ease-out) both;
 }
-.suggestion {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  color: var(--text-primary);
-  padding: 0.65rem 1rem;
-  font-size: 0.9rem;
-  transition: background-color var(--transition), border-color var(--transition);
-  text-align: left;
+.card:hover { border-color: var(--border-strong); background: var(--bg-secondary); transform: translateY(-2px); }
+.card strong { font-weight: 500; font-size: 0.92rem; }
+.card > span:last-child { color: var(--text-muted); font-size: 0.8rem; }
+.cardIcon {
+  width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+  background: var(--bg-tertiary); color: var(--accent); margin-bottom: 0.6rem;
 }
-.suggestion:hover { background: var(--bg-secondary); border-style: solid; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .greeting, .card, .empty .inputArea { animation: none; } .card:hover { transform: none; } }
 
 /* Input */
 .inputArea {
   padding: 0.5rem 1.5rem 1rem;
   flex-shrink: 0;
   width: 100%;
-  max-width: 660px;
+  max-width: 760px;
   margin: 0 auto;
 }
 
@@ -103,16 +104,17 @@
 
 .inputBox {
   display: flex;
-  align-items: flex-end;
-  gap: 0.4rem;
+  flex-direction: column;
+  gap: 0.35rem;
   background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 28px;
-  padding: 0.5rem 0.5rem 0.5rem 0.6rem;
-  box-shadow: var(--shadow);
-  transition: border-color var(--transition);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 0.85rem 0.6rem 0.55rem 1rem;
+  box-shadow: var(--shadow), 0 0 0 6px color-mix(in oklab, var(--accent) 4%, transparent);
+  transition: border-color var(--transition), box-shadow var(--transition);
 }
-.inputBox:focus-within { border-color: var(--border-strong); }
+.inputBox:focus-within { border-color: color-mix(in oklab, var(--accent) 45%, var(--border-strong)); }
+.toolbar { display: flex; align-items: center; gap: 0.4rem; margin-left: -0.4rem; }
 
 .textarea {
   flex: 1;
@@ -134,10 +136,11 @@
 .sendBtn {
   background: var(--accent);
   border: none;
-  border-radius: 50%;
+  border-radius: 10px;
   color: var(--accent-ink);
-  width: 40px;
-  height: 40px;
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -168,16 +171,16 @@
 .attachBtn {
   background: none;
   border: none;
-  color: var(--text-primary);
-  width: 40px;
-  height: 40px;
+  color: var(--text-muted);
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: 9px;
 }
-.attachBtn:hover:not(:disabled) { background: var(--bg-hover); }
+.attachBtn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 .attachBtn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .pendingFiles, .convFiles {
@@ -186,7 +189,7 @@
   gap: 0.4rem;
   margin-bottom: 0.5rem;
 }
-.convFiles { max-width: 620px; width: 100%; margin: 0 auto 1rem; align-items: center; }
+.convFiles { max-width: 720px; width: 100%; margin: 0 auto 1rem; align-items: center; }
 .convFilesLabel { color: var(--text-muted); font-size: 0.75rem; margin-right: 0.25rem; }
 
 .chip {
@@ -217,7 +220,7 @@ button.chip:hover { background: var(--bg-hover); }
 .chipRemove:hover { color: var(--text-primary); }
 
 .remembered {
-  align-self: center; width: 100%; max-width: 620px; margin: -0.25rem auto 0.75rem; text-align: left;
+  align-self: center; width: 100%; max-width: 720px; margin: -0.25rem auto 0.75rem; text-align: left;
   background: none; border: none; padding: 0 0.25rem; color: var(--accent); font-size: 0.8rem;
 }
 
@@ -234,30 +237,22 @@ button.chip:hover { background: var(--bg-hover); }
   .menuBtn { display: flex; }
   .header { padding-left: calc(0.75rem + env(safe-area-inset-left)); padding-right: 0.75rem; }
   .pill { padding: 0.45rem 0.8rem; font-size: 0.85rem; }
-  .messages { padding: 4rem 0.75rem 0.75rem; }
+  .messages { padding: 1rem 0.75rem 0.75rem; }
+  .header { min-height: 52px; }
+  .newPill { display: none; }
   .inputArea { padding: 0.5rem 0.625rem calc(0.5rem + env(safe-area-inset-bottom)); }
   .textarea { font-size: 16px; } /* below 16px iOS zooms the page on focus */
-  .emptyLogo { width: 56px; height: 56px; }
-  .suggestion { font-size: 0.85rem; }
+  .cards { grid-template-columns: 1fr 1fr; }
+  .card .cardIcon { margin-bottom: 0.3rem; }
+  .empty { padding-top: 0.5rem; }
   .disclaimer { display: none; }
 }
 
-/* ─── + menu: files and web search ─── */
-.plusWrap { position: relative; flex-shrink: 0; }
-.plusMenu {
-  position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 30; min-width: 220px;
-  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 16px;
-  box-shadow: var(--shadow-pop); padding: 0.35rem;
-}
-.plusMenu button {
-  display: flex; align-items: center; gap: 0.65rem; width: 100%; padding: 0.6rem 0.75rem;
-  background: none; border: 0; border-radius: 10px; color: var(--text-primary); font-size: 0.92rem; text-align: left; cursor: pointer;
-}
-.plusMenu button:hover { background: var(--bg-hover); }
-.check { margin-left: auto; color: var(--accent); font-weight: 700; }
 .toolChip {
-  display: inline-flex; align-items: center; gap: 0.3rem; align-self: center; flex-shrink: 0;
-  background: var(--accent-dim); color: var(--accent); border: 0; border-radius: 999px;
-  padding: 0.3rem 0.65rem; font-size: 0.85rem; font-weight: 550; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.35rem; flex-shrink: 0;
+  background: none; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px;
+  padding: 0.3rem 0.7rem; font-size: 0.82rem; cursor: pointer;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
 }
-.toolChip:hover { filter: brightness(0.96); }
+.toolChip:hover { background: var(--bg-hover); color: var(--text-primary); }
+.toolOn, .toolOn:hover { background: var(--accent-dim); color: var(--accent); border-color: color-mix(in oklab, var(--accent) 45%, transparent); }

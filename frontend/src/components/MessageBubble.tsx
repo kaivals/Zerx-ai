@@ -43,23 +43,29 @@ interface Props {
 
 /** What the agent did before answering: one line per tool call, live while it runs. */
 function Steps({ steps }: { steps: AgentStep[] }) {
+  const running = steps.some(s => !s.done)
   return (
-    <ol className={styles.steps} aria-label="What ZERX did">
-      {steps.map(s => (
-        <li key={s.id} className={s.done ? styles.stepDone : styles.stepRunning}>
-          <span className={styles.stepIcon} aria-hidden="true">{s.done ? '✓' : ''}</span>
-          <span>{s.label}{s.done ? '' : '…'}</span>
-          {s.detail && <span className={styles.stepDetail}>{s.detail}</span>}
-        </li>
-      ))}
-    </ol>
+    <div className={styles.run}>
+      <div className={styles.runHead}>
+        <span className={running ? styles.runDotLive : styles.runDot} aria-hidden="true" />
+        {running ? 'Working…' : `Worked through ${steps.length} step${steps.length === 1 ? '' : 's'}`}
+      </div>
+      <ol className={styles.steps} aria-label="What ZERX did">
+        {steps.map(s => (
+          <li key={s.id} className={s.done ? styles.stepDone : styles.stepRunning}>
+            <span className={styles.stepIcon} aria-hidden="true">{s.done ? '✓' : ''}</span>
+            <span className={styles.stepLabel}>{s.label}{s.done ? '' : '…'}</span>
+            {s.detail && <span className={styles.stepDetail}>{s.detail}</span>}
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }
 
 export default function MessageBubble({ role, content, streaming, files, steps }: Props) {
   return (
     <div className={`${styles.wrapper} ${role === 'user' ? styles.user : styles.assistant}`}>
-      {role === 'assistant' && <img className={styles.avatar} src="/icons/icon-192.png" alt="ZERX" width={32} height={32} />}
       <div className={styles.bubble}>
         {files && files.length > 0 && (
           <div className={styles.files}>{files.map(f => <span key={f} className={styles.file}>{f}</span>)}</div>
