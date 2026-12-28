@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     zerx_google_client_secret: str = ""
     zerx_public_url: str = ""                         # the app's public origin; defaults to the first CORS origin
     zerx_user_max_images_per_day: int = 3          # Cloudflare Workers AI free allowance is shared by everyone
+    zerx_admin_max_images_per_day: int = 20        # admins test image creation; the platform caps still apply
     zerx_platform_max_images_per_day: int = 30     # ~40 neurons (FLUX schnell) or ~110 (FLUX.2 klein, from a picture)
     zerx_image_storage_mb: int = 150               # images live in Postgres; Neon Free has 0.5 GB in all
     zerx_image_keep_hours: int = 24                # created images are temporary: deleted after this

@@ -146,8 +146,11 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
     """Markdown to append to the reply: the image, or a short note saying why there isn't one. Caller commits."""
     if not enabled():
         return "\n\n_(Image creation isn't set up on this server yet.)_"
-    if await _made_today(db, user_id) >= settings.zerx_user_max_images_per_day:
-        return f"\n\n_(You've reached today's limit of {settings.zerx_user_max_images_per_day} images. It resets at 00:00 UTC.)_"
+    from src.models.db import User
+    user = await db.get(User, user_id)
+    limit = settings.zerx_admin_max_images_per_day if user and user.role == "admin" else settings.zerx_user_max_images_per_day
+    if await _made_today(db, user_id) >= limit:
+        return f"\n\n_(You've reached today's limit of {limit} images. It resets at 00:00 UTC.)_"
     from src.quota.fair_use import workers_ai_budget_left
     if await _made_today(db, None) >= settings.zerx_platform_max_images_per_day or not await workers_ai_budget_left(db):
         return "\n\n_(ZERX has used up today's free image allowance. Try again after 00:00 UTC.)_"

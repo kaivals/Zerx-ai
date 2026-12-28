@@ -167,3 +167,27 @@ async def test_reference_request_shape(monkeypatch):
     assert await images._generate_from("new bg", JPEG) == b"hi"
     assert seen["url"].endswith("/accounts/acct/ai/run/@cf/black-forest-labs/flux-2-klein-4b")
     assert b'name="input_image_0"' in seen["body"] and b'name="prompt"' in seen["body"]
+
+
+async def test_admin_gets_higher_image_limit():
+    from src.models.db import AsyncSessionLocal, User
+    async with AsyncSessionLocal() as db:
+        admin, user = User(email="imgadmin@example.com", hashed_password="x", role="admin"), \
+            User(email="imguser@example.com", hashed_password="x")
+        db.add_all([admin, user])
+        await db.flush()
+        old = (settings.zerx_cloudflare_account_id, settings.zerx_cloudflare_api_token,
+               settings.zerx_user_max_images_per_day, settings.zerx_admin_max_images_per_day)
+        try:
+            settings.zerx_cloudflare_account_id, settings.zerx_cloudflare_api_token = "acct", "tok"
+            settings.zerx_user_max_images_per_day, settings.zerx_admin_max_images_per_day = 0, 5
+            assert "limit of 0" in await images.create(db, user.id, 0, "x")
+            orig, images._generate = images._generate, None  # admin passes the limit, then generation is tried
+            try:
+                assert "limit" not in await images.create(db, admin.id, 0, "x")
+            finally:
+                images._generate = orig
+        finally:
+            (settings.zerx_cloudflare_account_id, settings.zerx_cloudflare_api_token,
+             settings.zerx_user_max_images_per_day, settings.zerx_admin_max_images_per_day) = old
+        await db.rollback()
