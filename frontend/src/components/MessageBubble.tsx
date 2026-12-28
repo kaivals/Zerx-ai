@@ -26,10 +26,6 @@ interface Props {
 export default function MessageBubble({ role, content, streaming, files }: Props) {
   return (
     <div className={`${styles.wrapper} ${role === 'user' ? styles.user : styles.assistant}`}>
-      <div className={styles.avatar}>
-        {role === 'user' ? '👤' : '⚡'}
-      </div>
-
       <div className={styles.bubble}>
         {files && files.length > 0 && (
           <div className={styles.files}>{files.map(f => <span key={f} className={styles.file}>📎 {f}</span>)}</div>

@@ -3,7 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { AuthContext } from '../hooks/useAuth'
 import { when, Task, chat, files, usage as usageApi, MyUsage, streamMessage, Conversation, ConversationDetail, Attachment, MAX_UPLOAD_BYTES } from '../utils/api'
 import MessageBubble from '../components/MessageBubble'
-import Sidebar from '../components/Sidebar'
+import Sidebar, { PanelTab } from '../components/Sidebar'
+import Icon from '../components/icons'
 import styles from './ChatPage.module.css'
 import { ConnectHint } from './ConnectionsPage'
 import UsageMeter from '../components/UsageMeter'
@@ -40,7 +41,13 @@ export default function ChatPage() {
   const [myUsage, setMyUsage] = useState<MyUsage | null>(null)
   const [panelOpen, setPanelOpen] = useState(() => !isMobile() && localStorage.getItem('zerx:panel') !== '0')
   const [panelTick, setPanelTick] = useState(0)
+  const [panelTab, setPanelTab] = useState<PanelTab>('tasks')
   const togglePanel = () => setPanelOpen(o => { localStorage.setItem('zerx:panel', o ? '0' : '1'); return !o })
+  const openPanel = (tab: PanelTab) => {
+    setPanelTab(tab)
+    if (!panelOpen) togglePanel()
+    if (isMobile()) setSidebarOpen(false)
+  }
   const refreshUsage = useCallback(() => { usageApi.me().then(setMyUsage).catch(() => {}) }, [])
   useEffect(() => { refreshUsage() }, [refreshUsage])
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -262,7 +269,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className={styles.layout}>
+    <div className={`${styles.layout} ${styles.light}`}>
       {/* Sidebar */}
       <Sidebar
         open={sidebarOpen}
@@ -272,6 +279,7 @@ export default function ChatPage() {
         onSelect={selectConversation}
         onDelete={deleteConversation}
         onToggle={() => setSidebarOpen(o => !o)}
+        onOpenPanel={openPanel}
         user={user}
         onLogout={handleLogout}
       />
@@ -282,24 +290,24 @@ export default function ChatPage() {
       <div className={styles.main}>
         {/* Top bar */}
         <header className={styles.header}>
-          <button className={styles.menuBtn} onClick={() => setSidebarOpen(o => !o)} title="Toggle sidebar">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-              <rect y="2" width="18" height="2" rx="1" fill="currentColor"/>
-              <rect y="8" width="18" height="2" rx="1" fill="currentColor"/>
-              <rect y="14" width="18" height="2" rx="1" fill="currentColor"/>
-            </svg>
+          <button className={styles.menuBtn} onClick={() => setSidebarOpen(o => !o)} title="Chats" aria-label="Show chats">
+            <Icon name="menu" />
           </button>
-          <span className={styles.headerTitle}>ZERX</span>
-          <button className={styles.panelBtn} onClick={togglePanel} aria-pressed={panelOpen} title="Memory and connections">
-            <span className={styles.panelOrb} aria-hidden="true" /> {panelOpen ? 'Hide panel' : 'Your ZERX'}
-          </button>
+          <div className={styles.pills}>
+            <button className={styles.pill} onClick={newConversation}><Icon name="plus" size={18} /> New chat</button>
+            {!panelOpen && (
+              <button className={styles.pill} onClick={togglePanel} title="Tasks, memory and connections">
+                <img src="/icons/icon-192.png" alt="" className={styles.pillLogo} /> Your ZERX
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Messages */}
         <div className={styles.messages}>
           {messages.length === 0 && (
             <div className={styles.empty}>
-              <div className={styles.emptyLogo}>ZERX</div>
+              <img src="/icons/icon-192.png" alt="ZERX" className={styles.emptyLogo} />
               <p className={styles.emptyText}>How can I help you today?</p>
               <ConnectHint />
               <div className={styles.suggestions}>
@@ -378,9 +386,7 @@ export default function ChatPage() {
               title="Attach files"
               aria-label="Attach files"
             >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M10.5 4.5L5 10a1.5 1.5 0 002 2l6-6a3 3 0 00-4-4L3 8a4.5 4.5 0 006.5 6.5L14 10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
-              </svg>
+              <Icon name="plus" />
             </button>
             <textarea
               ref={textareaRef}
@@ -388,7 +394,7 @@ export default function ChatPage() {
               value={input}
               onChange={e => { setInput(e.target.value); autoResize() }}
               onKeyDown={handleKeyDown}
-              placeholder="Message ZERX…"
+              placeholder="Message"
               rows={1}
               disabled={sending}
             />
@@ -401,9 +407,7 @@ export default function ChatPage() {
               {sending ? (
                 <span className={styles.spinner} />
               ) : (
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M14 8L2 2l2.5 6L2 14l12-6z" fill="currentColor"/>
-                </svg>
+                <Icon name="send" size={18} />
               )}
             </button>
           </div>
@@ -413,7 +417,7 @@ export default function ChatPage() {
           </p>
         </div>
       </div>
-      {panelOpen && <AgentPanel tick={panelTick} onClose={togglePanel} onTasksRan={loadConversations} />}
+      {panelOpen && <AgentPanel tick={panelTick} tab={panelTab} onTab={setPanelTab} onClose={togglePanel} onTasksRan={loadConversations} />}
     </div>
   )
 }

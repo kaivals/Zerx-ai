@@ -1,7 +1,10 @@
-import React from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { UserProfile, Conversation } from '../utils/api'
+import Icon from './icons'
 import styles from './Sidebar.module.css'
+
+export type PanelTab = 'tasks' | 'memory' | 'connections'
 
 interface Props {
   open: boolean
@@ -11,101 +14,89 @@ interface Props {
   onSelect: (id: number) => void
   onDelete: (id: number) => void
   onToggle: () => void
+  onOpenPanel: (tab: PanelTab) => void
   user: UserProfile | null
   onLogout: () => void
 }
 
+/** "9:17" today, "Sun" this week, "28 Dec" before that. */
+function shortDate(iso: string) {
+  const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z')
+  const days = (Date.now() - d.getTime()) / 864e5
+  if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  if (days < 6) return d.toLocaleDateString([], { weekday: 'short' })
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' })
+}
+
 export default function Sidebar({
-  open, conversations, activeId,
-  onNew, onSelect, onDelete, onToggle,
-  user, onLogout
+  open, conversations, activeId, onNew, onSelect, onDelete, onToggle, onOpenPanel, user, onLogout,
 }: Props) {
+  const [query, setQuery] = useState('')
+  const [menu, setMenu] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const shown = query.trim()
+    ? conversations.filter(c => (c.title || 'Untitled').toLowerCase().includes(query.trim().toLowerCase()))
+    : conversations
+
   return (
     <aside className={`${styles.sidebar} ${open ? styles.open : styles.closed}`}>
-      {/* Header */}
-      <div className={styles.top}>
-        <span className={styles.brand}>ZERX</span>
-        <button className={styles.iconBtn} onClick={onToggle} title="Close sidebar">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path d="M12 4L4 12M4 4l8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-          </svg>
-        </button>
-      </div>
+      {/* Icon rail */}
+      <nav className={styles.rail} aria-label="ZERX">
+        <img src="/icons/icon-192.png" alt="ZERX" className={styles.logo} />
+        <button className={`${styles.railBtn} ${styles.railOn}`} title="Chats" aria-label="Chats" onClick={onNew}><Icon name="chat" /></button>
+        <button className={styles.railBtn} title="Search chats" aria-label="Search chats" onClick={() => searchRef.current?.focus()}><Icon name="search" /></button>
+        <button className={styles.railBtn} title="Scheduled tasks" aria-label="Scheduled tasks" onClick={() => onOpenPanel('tasks')}><Icon name="tasks" /></button>
+        <button className={styles.railBtn} title="Memory" aria-label="Memory" onClick={() => onOpenPanel('memory')}><Icon name="bulb" /></button>
+        <Link className={styles.railBtn} to="/connections" title="Connections" aria-label="Connections"><Icon name="plug" /></Link>
+        <span className={styles.railSep} />
+        {user?.role === 'admin' && <Link className={styles.railBtn} to="/admin" title="Admin dashboard" aria-label="Admin dashboard"><Icon name="chart" /></Link>}
+        <Link className={styles.railBtn} to="/settings/tokens" title="API tokens" aria-label="API tokens"><Icon name="key" /></Link>
+        <button className={styles.railBtn} title="New chat" aria-label="New chat" onClick={onNew}><Icon name="plusBox" /></button>
 
-      {/* New chat button */}
-      <button className={styles.newBtn} onClick={onNew}>
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M7 1v12M1 7h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-        </svg>
-        New conversation
-      </button>
-
-      {/* Conversation list */}
-      <div className={styles.list}>
-        {conversations.length === 0 && (
-          <p className={styles.empty}>No conversations yet</p>
-        )}
-        {conversations.map(conv => (
-          <div
-            key={conv.id}
-            className={`${styles.item} ${conv.id === activeId ? styles.active : ''}`}
-          >
-            <button
-              className={styles.itemBtn}
-              onClick={() => onSelect(conv.id)}
-            >
-              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                <path d="M1 1h11v8H7L4 12V9H1V1z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/>
-              </svg>
-              <span className={styles.itemTitle}>{conv.title || 'Untitled'}</span>
-            </button>
-            <button
-              className={styles.deleteBtn}
-              onClick={(e) => { e.stopPropagation(); onDelete(conv.id) }}
-              title="Delete"
-            >
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                <path d="M9 3L3 9M3 3l6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-              </svg>
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {/* Footer */}
-      <div className={styles.footer}>
-        <div className={styles.userInfo}>
-          <div className={styles.userAvatar}>
-            {user?.display_name?.[0]?.toUpperCase() ?? '?'}
-          </div>
-          <div className={styles.userDetails}>
-            <span className={styles.userName}>{user?.display_name}</span>
-            <span className={styles.userEmail}>{user?.email}</span>
-          </div>
+        <div className={styles.railBottom}>
+          <button className={styles.railBtn} title="Account" aria-label="Account" aria-expanded={menu} onClick={() => setMenu(m => !m)}><Icon name="menu" /></button>
+          {menu && (
+            <div className={styles.menu} role="menu">
+              <div className={styles.menuUser}>
+                <span className={styles.avatar}>{user?.display_name?.[0]?.toUpperCase() ?? '?'}</span>
+                <span className={styles.menuText}><strong>{user?.display_name}</strong><small>{user?.email}</small></span>
+              </div>
+              <button role="menuitem" className={styles.menuItem} onClick={onLogout}><Icon name="logout" size={18} /> Sign out</button>
+            </div>
+          )}
         </div>
-        {user?.role === 'admin' && (
-          <Link to="/admin" className={styles.logoutBtn} title="Admin dashboard" aria-label="Admin dashboard">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <path d="M2 13V8M6 13V4M10 13V6M14 13V2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
-            </svg>
-          </Link>
-        )}
-        <Link to="/connections" className={styles.logoutBtn} title="Your AI connections" aria-label="Your AI connections">
-          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-            <path d="M6 9l3-3M5 6.5L3.5 8a2.5 2.5 0 003.5 3.5L8.5 10M10 8.5L11.5 7A2.5 2.5 0 008 3.5L6.5 5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-          </svg>
-        </Link>
-        <Link to="/settings/tokens" className={styles.logoutBtn} title="API tokens" aria-label="API tokens">
-          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-            <circle cx="5" cy="9.5" r="3" stroke="currentColor" strokeWidth="1.3"/>
-            <path d="M7.2 7.3L13 1.5M11 3.5l1.5 1.5M9.5 5l1.2 1.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-          </svg>
-        </Link>
-        <button className={styles.logoutBtn} onClick={onLogout} title="Sign out">
-          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-            <path d="M6 2H2v11h4M10 10l3-2.5L10 5M5 7.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </button>
+      </nav>
+
+      {/* Chat list */}
+      <div className={styles.listCol}>
+        <div className={styles.top}>
+          <label className={styles.search}>
+            <Icon name="search" size={18} />
+            <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" aria-label="Search chats" />
+          </label>
+          <button className={styles.iconBtn} onClick={onToggle} title="Close sidebar" aria-label="Close sidebar"><Icon name="close" size={18} /></button>
+        </div>
+
+        <button className={`${styles.main} ${activeId === undefined ? styles.active : ''}`} onClick={onNew}>Main chat</button>
+
+        <div className={styles.sectionHead}>
+          <span>Side chats</span>
+          <button className={styles.iconBtn} onClick={onNew} title="New chat" aria-label="New chat"><Icon name="plus" size={18} /></button>
+        </div>
+
+        <div className={styles.list}>
+          {shown.length === 0 && <p className={styles.empty}>{query ? 'No chats match' : 'No chats yet'}</p>}
+          {shown.map(conv => (
+            <div key={conv.id} className={`${styles.item} ${conv.id === activeId ? styles.active : ''}`}>
+              <button className={styles.itemBtn} onClick={() => onSelect(conv.id)}>
+                <span className={styles.itemTitle}>{conv.title || 'Untitled'}</span>
+                <span className={styles.itemDate}>{shortDate(conv.updated_at)}</span>
+              </button>
+              <button className={styles.deleteBtn} onClick={e => { e.stopPropagation(); onDelete(conv.id) }}
+                title="Delete chat" aria-label={`Delete ${conv.title || 'chat'}`}><Icon name="dots" size={18} /></button>
+            </div>
+          ))}
+        </div>
       </div>
     </aside>
   )

@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { connections, Connection, memory, Memory, tasks as tasksApi, Task, when, repeatLabel } from '../utils/api'
+import Icon from './icons'
+import type { PanelTab as Tab } from './Sidebar'
 import s from './AgentPanel.module.css'
-
-type Tab = 'tasks' | 'memory' | 'connections'
 
 const REPEATS = ['once', 'hourly', 'every 4 hours', 'daily', 'weekly']
 const inAnHour = () => { const d = new Date(Date.now() + 3600e3 - new Date().getTimezoneOffset() * 60e3); return d.toISOString().slice(0, 16) }
 
 /** Right-hand panel: who ZERX is for you: what it remembers, and what it's connected to. */
-export default function AgentPanel({ tick, onClose, onTasksRan }: { tick: number; onClose: () => void; onTasksRan: () => void }) {
-  const [tab, setTab] = useState<Tab>('tasks')
+export default function AgentPanel({ tick, tab, onTab: setTab, onClose, onTasksRan }:
+  { tick: number; tab: Tab; onTab: (t: Tab) => void; onClose: () => void; onTasksRan: () => void }) {
+  const [showAll, setShowAll] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   const [taskList, setTaskList] = useState<Task[] | null>(null)
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ title: '', prompt: '', first_run: inAnHour(), repeat: 'daily' })
@@ -62,22 +64,24 @@ export default function AgentPanel({ tick, onClose, onTasksRan }: { tick: number
 
   return (
     <aside className={s.panel} aria-label="Your ZERX">
-      <button className={s.close} onClick={onClose} aria-label="Close panel">✕</button>
+      <button className={s.close} onClick={onClose} aria-label="Close panel"><Icon name="close" /></button>
       <div className={s.hero}>
-        <div className={s.orb} aria-hidden="true"><span className={s.eyes}>◡ ◡</span></div>
+        <div className={s.avatar}><img src="/icons/icon-192.png" alt="" /></div>
         <h2 className={s.name}>ZERX</h2>
-        <span className={s.status}><i className={s.dot} />{conns.length ? `${conns.length} AI connected` : 'Free shared AI'}</span>
+        <span className={s.status}><Icon name="sun" size={16} /> is {conns.length ? `connected to ${conns.length} AI` : 'ready to help'}</span>
       </div>
 
       <div className={s.tabs} role="tablist">
-        <button role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? s.tabOn : s.tab} onClick={() => setTab('tasks')}>
-          ⏰ Tasks{taskList?.length ? ` · ${taskList.length}` : ''}
+        <button role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? s.tabOn : s.tab} onClick={() => setTab('tasks')} title="Scheduled tasks" aria-label="Scheduled tasks">
+          <Icon name="list" size={20} />
         </button>
-        <button role="tab" aria-selected={tab === 'memory'} className={tab === 'memory' ? s.tabOn : s.tab} onClick={() => setTab('memory')}>
-          🧠 Memory{mems?.length ? ` · ${mems.length}` : ''}
+        <span className={s.tabSep} />
+        <button role="tab" aria-selected={tab === 'memory'} className={tab === 'memory' ? s.tabOn : s.tab} onClick={() => setTab('memory')} title="Memory" aria-label="Memory">
+          <Icon name="fingerprint" size={20} />
         </button>
-        <button role="tab" aria-selected={tab === 'connections'} className={tab === 'connections' ? s.tabOn : s.tab} onClick={() => setTab('connections')}>
-          🔌 Connected
+        <span className={s.tabSep} />
+        <button role="tab" aria-selected={tab === 'connections'} className={tab === 'connections' ? s.tabOn : s.tab} onClick={() => setTab('connections')} title="Connections" aria-label="Connections">
+          <Icon name="plug" size={20} />
         </button>
       </div>
 
@@ -85,8 +89,14 @@ export default function AgentPanel({ tick, onClose, onTasksRan }: { tick: number
 
       {tab === 'tasks' && (
         <div className={s.body}>
-          <p className={s.help}>ZERX does these for you on time, even when you're away. Ask in chat (“every day at 9, …”) or add one here.</p>
-          {!adding ? <button className={s.addBtn} style={{ padding: '0.5rem' }} onClick={() => setAdding(true)}>+ New task</button> : (
+          <div className={s.sectionHead}>
+            <button className={s.sectionTitle} onClick={() => setCollapsed(c => !c)} aria-expanded={!collapsed}>
+              {taskList?.length ?? 0} scheduled task{taskList?.length === 1 ? '' : 's'}
+            </button>
+            <button className={s.iconBtn} onClick={() => setAdding(a => !a)} title="New task" aria-label="New task"><Icon name="plus" size={18} /></button>
+            <button className={`${s.iconBtn} ${collapsed ? s.flip : ''}`} onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Show tasks' : 'Hide tasks'}><Icon name="chevron" size={18} /></button>
+          </div>
+          {adding && (
             <form onSubmit={addTask} className={s.form}>
               <input className={s.input} required maxLength={120} placeholder="Title, e.g. Morning briefing"
                 value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} aria-label="Task title" />
@@ -105,28 +115,36 @@ export default function AgentPanel({ tick, onClose, onTasksRan }: { tick: number
               </div>
             </form>
           )}
-          {taskList === null ? <p className={s.muted}>Loading…</p> : taskList.length === 0 ? (
-            <p className={s.muted}>No scheduled tasks yet.</p>
+          {!collapsed && (taskList === null ? <p className={s.muted}>Loading…</p> : taskList.length === 0 ? (
+            <p className={s.muted}>No scheduled tasks yet. Ask in chat (“every day at 9, …”) or press +.</p>
           ) : (
-            <ul className={s.list}>
-              {taskList.map(t => (
-                <li key={t.id} className={`${s.task} ${t.enabled ? '' : s.paused}`}>
-                  <span className={s.clock} aria-hidden="true">{t.interval_minutes ? '🔁' : '⏰'}</span>
-                  <div className={s.taskMain}>
-                    <strong>{t.title}</strong>
-                    <span className={s.taskWhen}>{t.enabled && t.next_run_at ? when(t.next_run_at) : t.interval_minutes ? 'Paused' : 'Finished'}</span>
-                    <span className={s.muted}>{repeatLabel(t.interval_minutes)}{t.last_status ? ` · last: ${t.last_status}` : ''}</span>
-                    <div className={s.taskActions}>
-                      {t.conversation_id && <Link to={`/c/${t.conversation_id}`}>Results</Link>}
-                      <button onClick={() => taskAction(t, 'run')} disabled={running === t.id}>{running === t.id ? 'Running…' : 'Run now'}</button>
-                      {(t.interval_minutes || t.enabled) && <button onClick={() => taskAction(t, 'toggle')}>{t.enabled ? 'Pause' : 'Resume'}</button>}
-                      <button className={s.danger} onClick={() => taskAction(t, 'delete')}>Delete</button>
+            <>
+              <ul className={s.list}>
+                {(showAll ? taskList : taskList.slice(0, 3)).map(t => (
+                  <li key={t.id} className={`${s.task} ${t.enabled ? '' : s.paused}`}>
+                    <span className={t.interval_minutes ? s.calTile : s.clockTile} aria-hidden="true">
+                      <Icon name={t.interval_minutes ? 'calendar' : 'clock'} size={26} />
+                      {!!t.interval_minutes && <i className={s.badge}><Icon name="clock" size={11} /></i>}
+                    </span>
+                    <div className={s.taskMain}>
+                      <strong>{t.title}</strong>
+                      <span className={s.taskWhen}>{t.enabled && t.next_run_at ? when(t.next_run_at) : t.interval_minutes ? 'Paused' : 'Finished'}</span>
+                      <span className={s.muted}>{repeatLabel(t.interval_minutes)}{t.last_status ? ` · last: ${t.last_status}` : ''}</span>
+                      <div className={s.taskActions}>
+                        {t.conversation_id && <Link to={`/c/${t.conversation_id}`}>Results</Link>}
+                        <button onClick={() => taskAction(t, 'run')} disabled={running === t.id}>{running === t.id ? 'Running…' : 'Run now'}</button>
+                        {(t.interval_minutes || t.enabled) && <button onClick={() => taskAction(t, 'toggle')}>{t.enabled ? 'Pause' : 'Resume'}</button>}
+                        <button className={s.danger} onClick={() => taskAction(t, 'delete')}>Delete</button>
+                      </div>
                     </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+                  </li>
+                ))}
+              </ul>
+              {taskList.length > 3 && (
+                <button className={s.seeAll} onClick={() => setShowAll(v => !v)}>{showAll ? 'Show fewer' : 'See all scheduled tasks'}</button>
+              )}
+            </>
+          ))}
         </div>
       )}
 
