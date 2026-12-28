@@ -6,7 +6,12 @@ from tests.test_files import upload
 from tests.test_gateway import gw, stream  # noqa: F401  (gw is a fixture)
 from tests.test_providers import entry
 
-JPEG = b"\xff\xd8\xff\xe0fake-jpeg-bytes"
+import io
+from PIL import Image
+
+_b = io.BytesIO()
+Image.new("RGB", (1024, 1024), "orange").save(_b, "JPEG")
+JPEG = _b.getvalue()
 
 
 async def test_uploaded_image_is_shown_to_the_model(client, gw):
@@ -40,7 +45,8 @@ async def test_image_created_stored_and_limited(client, gw, monkeypatch):
     assert prompts == ["a red fox in snow"] and "[[image" not in text
     token = text.split("/api/images/")[1].rstrip(")")
     img = await client.get(f"/api/images/{token}")  # the token is the access check: works in <img> tags
-    assert img.content == JPEG and img.headers["content-type"] == "image/jpeg"
+    assert img.headers["content-type"] == "image/webp"
+    assert Image.open(io.BytesIO(img.content)).size == (768, 768)  # shrunk before storing
     assert (await client.get("/api/images/guess")).status_code == 404
     r, ev = await stream(client, h, msg="another")
     text = "".join(e.get("content", "") for e in ev if e["type"] == "delta")
@@ -63,3 +69,25 @@ async def test_no_image_when_storage_full(client, gw, monkeypatch):
     fakes["p1"].outcomes = ["Sure[[image: a cat]]"]
     _, ev = await stream(client, h, msg="draw a cat")
     assert "storage is full" in "".join(e.get("content", "") for e in ev if e["type"] == "delta")
+
+
+async def test_images_deleted_after_keep_hours(client, gw, monkeypatch):
+    from datetime import datetime, timedelta
+    from sqlalchemy import update
+    from src.models.db import AsyncSessionLocal, GeneratedImage
+    _, fakes = gw
+    monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
+    monkeypatch.setattr(settings, "zerx_cloudflare_api_token", "tok")
+
+    async def fake_generate(prompt):
+        return JPEG
+    monkeypatch.setattr(images, "_generate", fake_generate)
+    h = await _new_user(client)
+    fakes["p1"].outcomes = ["Sure[[image: a cat]]", "Again[[image: a dog]]"]
+    _, ev = await stream(client, h, msg="draw a cat")
+    old = "".join(e.get("content", "") for e in ev if e["type"] == "delta").split("/api/images/")[1].rstrip(")")
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(GeneratedImage).values(created_at=datetime.utcnow() - timedelta(hours=25)))
+        await db.commit()
+    await stream(client, h, msg="draw a dog")  # making a new image clears expired ones
+    assert (await client.get(f"/api/images/{old}")).status_code == 404

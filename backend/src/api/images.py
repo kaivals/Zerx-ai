@@ -6,13 +6,15 @@ in the reply as ![…](/api/images/<token>). The long random token is the access
 from __future__ import annotations
 
 import base64
+import io
 import logging
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
+from PIL import Image
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.settings import settings
@@ -25,7 +27,7 @@ MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
 INSTRUCTIONS = """
 
-Images: you can create pictures. When the user asks you to draw, make or generate an image, reply in one short
+Images: you can create pictures (they are kept for 24 hours, then deleted; tell the user to download ones they want to keep). When the user asks you to draw, make or generate an image, reply in one short
 line and end with: [[image: <a detailed English description of the picture>]]
 One image per reply. You cannot create videos or edit an existing image; say so if asked."""
 
@@ -36,6 +38,12 @@ def enabled() -> bool:
 
 def system_block() -> str:
     return INSTRUCTIONS if enabled() else ""
+
+
+async def delete_expired(db: AsyncSession) -> None:
+    """Created images are temporary, so they never fill the database. Caller commits."""
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=settings.zerx_image_keep_hours)
+    await db.execute(delete(GeneratedImage).where(GeneratedImage.created_at < cutoff))
 
 
 async def _made_today(db: AsyncSession, user_id: int | None) -> int:
@@ -62,6 +70,15 @@ async def _generate(prompt: str) -> bytes:
     return base64.b64decode(r.json()["result"]["image"])
 
 
+def _shrink(data: bytes) -> bytes:
+    """FLUX returns ~600 KB JPEGs; 768px WebP is ~40 KB, so Neon's free storage holds thousands."""
+    im = Image.open(io.BytesIO(data))
+    im.thumbnail((768, 768))
+    out = io.BytesIO()
+    im.convert("RGB").save(out, "WEBP", quality=80)
+    return out.getvalue()
+
+
 async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: str) -> str:
     """Markdown to append to the reply: the image, or a short note saying why there isn't one. Caller commits."""
     if not enabled():
@@ -70,15 +87,15 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
         return f"\n\n_(You've reached today's limit of {settings.zerx_user_max_images_per_day} images. It resets at 00:00 UTC.)_"
     if await _made_today(db, None) >= settings.zerx_platform_max_images_per_day:
         return "\n\n_(ZERX has used up today's free image allowance. Try again after 00:00 UTC.)_"
-    # ponytail: hard storage cap instead of cleanup; move images to object storage if this fills up
+    await delete_expired(db)
     if await _stored_mb(db) >= settings.zerx_image_storage_mb:
         return "\n\n_(ZERX's image storage is full, so it can't create new images right now.)_"
     try:
-        data = await _generate(prompt)
+        data = _shrink(await _generate(prompt))
     except Exception as e:
         logger.warning("Image for user %s failed: %r", user_id, e)
         return "\n\n_(I couldn't create the image this time. Please try again in a minute.)_"
-    img = GeneratedImage(user_id=user_id, token=secrets.token_urlsafe(24), content_type="image/jpeg",
+    img = GeneratedImage(user_id=user_id, token=secrets.token_urlsafe(24), content_type="image/webp",
                          size_bytes=len(data), data=data)
     db.add(img)
     await db.flush()
@@ -90,6 +107,6 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
 async def get_image(token: str, db: AsyncSession = Depends(get_db)):
     img = (await db.execute(select(GeneratedImage).where(GeneratedImage.token == token))).scalar_one_or_none()
     if not img:
-        raise HTTPException(404, "Image not found")
+        raise HTTPException(404, "This image has expired")
     return Response(img.data, media_type=img.content_type,
                     headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
