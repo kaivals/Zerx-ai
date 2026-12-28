@@ -12,7 +12,7 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.settings import settings
@@ -61,7 +61,9 @@ _counted = (UsageRecord.model_id != "") & ~UsageRecord.provider.like(f"%{OWN}")
 
 
 async def _totals(db: AsyncSession, since: datetime, user_id: int | None = None) -> tuple[int, int, int]:
-    q = select(func.count(UsageRecord.id), func.coalesce(func.sum(UsageRecord.input_tokens), 0),
+    # An agent's follow-up calls cost tokens but aren't another message from the user.
+    q = select(func.coalesce(func.sum(case((UsageRecord.task_type == "agent_step", 0), else_=1)), 0),
+               func.coalesce(func.sum(UsageRecord.input_tokens), 0),
                func.coalesce(func.sum(UsageRecord.output_tokens), 0)).where(UsageRecord.created_at >= since, _counted)
     if user_id is not None:
         q = q.where(UsageRecord.user_id == user_id)

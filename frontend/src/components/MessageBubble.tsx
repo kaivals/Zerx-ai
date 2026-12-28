@@ -31,14 +31,32 @@ function ZerxImage({ id, alt }: { id: number; alt: string }) {
   return <ChatImage src={src} alt={alt} />
 }
 
+export interface AgentStep { id: number; label: string; detail: string; done: boolean }
+
 interface Props {
   role: 'user' | 'assistant'
   content: string
   streaming?: boolean
   files?: string[]
+  steps?: AgentStep[]
 }
 
-export default function MessageBubble({ role, content, streaming, files }: Props) {
+/** What the agent did before answering: one line per tool call, live while it runs. */
+function Steps({ steps }: { steps: AgentStep[] }) {
+  return (
+    <ol className={styles.steps} aria-label="What ZERX did">
+      {steps.map(s => (
+        <li key={s.id} className={s.done ? styles.stepDone : styles.stepRunning}>
+          <span className={styles.stepIcon} aria-hidden="true">{s.done ? '✓' : ''}</span>
+          <span>{s.label}{s.done ? '' : '…'}</span>
+          {s.detail && <span className={styles.stepDetail}>{s.detail}</span>}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export default function MessageBubble({ role, content, streaming, files, steps }: Props) {
   return (
     <div className={`${styles.wrapper} ${role === 'user' ? styles.user : styles.assistant}`}>
       {role === 'assistant' && <img className={styles.avatar} src="/icons/icon-192.png" alt="ZERX" width={32} height={32} />}
@@ -46,6 +64,7 @@ export default function MessageBubble({ role, content, streaming, files }: Props
         {files && files.length > 0 && (
           <div className={styles.files}>{files.map(f => <span key={f} className={styles.file}>📎 {f}</span>)}</div>
         )}
+        {steps && steps.length > 0 && <Steps steps={steps} />}
         {role === 'assistant' ? (
           <div className={styles.markdown}>
             <ReactMarkdown

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useContext, useCallback } from 'rea
 import { useNavigate, useParams } from 'react-router-dom'
 import { AuthContext } from '../hooks/useAuth'
 import { when, Task, chat, files, usage as usageApi, MyUsage, streamMessage, Conversation, ConversationDetail, Attachment, MAX_UPLOAD_BYTES } from '../utils/api'
-import MessageBubble from '../components/MessageBubble'
+import MessageBubble, { AgentStep } from '../components/MessageBubble'
 import Sidebar, { PanelTab } from '../components/Sidebar'
 import Icon from '../components/icons'
 import styles from './ChatPage.module.css'
@@ -18,6 +18,7 @@ interface Message {
   files?: string[]
   remembered?: string[]
   scheduled?: Task[]
+  steps?: AgentStep[]
 }
 
 interface PendingFile {
@@ -190,6 +191,11 @@ export default function ChatPage() {
           setMessages(prev => prev.map((m, i) => i === prev.length - 1 ? { ...m, scheduled: created } : m))
           setPanelTick(t => t + 1)
         }
+        if (event.type === 'step' && event.id !== undefined) {
+          const step: AgentStep = { id: event.id, label: event.label || 'Working', detail: event.detail || '', done: !!event.done }
+          setMessages(prev => prev.map((m, i) => i !== prev.length - 1 ? m
+            : { ...m, steps: [...(m.steps || []).filter(s => s.id !== step.id), step] }))
+        }
         if (event.type === 'memory' && event.saved?.length) {
           const saved = event.saved
           setMessages(prev => prev.map((m, i) => i === prev.length - 1 ? { ...m, remembered: saved } : m))
@@ -350,7 +356,7 @@ export default function ChatPage() {
 
           {messages.map((msg, i) => (
             <React.Fragment key={i}>
-              <MessageBubble role={msg.role} content={msg.content} streaming={msg.streaming} files={msg.files} />
+              <MessageBubble role={msg.role} content={msg.content} streaming={msg.streaming} files={msg.files} steps={msg.steps} />
               {msg.scheduled?.map(t => (
                 <button key={t.id} className={styles.remembered} onClick={() => { if (!panelOpen) togglePanel() }}>
                   ⏰ Scheduled: {t.title}{t.next_run_at ? ` · ${when(t.next_run_at)}` : ''}

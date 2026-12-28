@@ -21,6 +21,7 @@ from src.api.connections import personal_keys
 from src.api import gmail, images as image_gen, memory, tasks, web_search
 from src.quota import fair_use
 from src.tracing import Trace
+from src import agent
 from src.router.model_router import (
     route_and_complete, NoEligibleModelError, AllProvidersCapacityError, InputTooLongError
 )
@@ -284,6 +285,7 @@ async def stream_message(
         content=body.message,
     )
     db.add(user_msg)
+    available = await agent.tools(db, current_user.id)
     await db.commit()
 
     async def event_generator():
@@ -310,27 +312,46 @@ async def stream_message(
         try:
             # Held for the whole reply, so parallel tabs/devices share the user's concurrency limit.
             async with fair_use.slot(current_user.id):
-                stream = await route_and_complete(
-                    conversation_messages=history,
-                    new_user_message=model_message,
-                    user_id=current_user.id,
-                    attachments=attachments,
-                    images=images,
-                    stream=True,
-                    own_keys=own_keys,
-                    system_extra=memory.system_block(mems) + tasks.system_block(body.timezone) + image_gen.system_block() + mail,
-                    trace=trace,
-                )
-                model_id_used, provider_used = stream.model.model_id, stream.model.provider
-                model_name = stream.model.display_name
-                async for chunk in stream:
-                    text = mf.feed(chunk.delta) if chunk.delta else ""
-                    if text:
-                        full_content.append(text)
-                        yield f"data: {json.dumps({'type': 'delta', 'content': text})}\n\n"
-                if tail := mf.finish():
-                    full_content.append(tail)
-                    yield f"data: {json.dumps({'type': 'delta', 'content': tail})}\n\n"
+                scratch: list[dict] = []  # the agent's tool calls and results this turn
+                for step in range(agent.MAX_TOOL_CALLS + 1):
+                    stream = await route_and_complete(
+                        conversation_messages=history,
+                        new_user_message=model_message,
+                        user_id=current_user.id,
+                        attachments=attachments,
+                        images=images,
+                        stream=True,
+                        own_keys=own_keys,
+                        system_extra=memory.system_block(mems) + tasks.system_block(body.timezone)
+                        + image_gen.system_block() + mail + agent.instructions(available, agent.MAX_TOOL_CALLS - step),
+                        trace=trace,
+                        scratch=scratch,
+                        step=step,
+                    )
+                    model_id_used, provider_used = stream.model.model_id, stream.model.provider
+                    model_name = stream.model.display_name
+                    asked, said = len(mf.tools), []
+                    async for chunk in stream:
+                        text = mf.feed(chunk.delta) if chunk.delta else ""
+                        if text:
+                            said.append(text)
+                            full_content.append(text)
+                            yield f"data: {json.dumps({'type': 'delta', 'content': text})}\n\n"
+                    if tail := mf.finish():
+                        said.append(tail)
+                        full_content.append(tail)
+                        yield f"data: {json.dumps({'type': 'delta', 'content': tail})}\n\n"
+                    if len(mf.tools) == asked or step == agent.MAX_TOOL_CALLS or not available:
+                        break  # the final answer
+                    raw = mf.tools[asked]
+                    name, arg = agent.parse(raw)
+                    yield f"data: {json.dumps({'type': 'step', 'id': step, 'label': agent.LABELS.get(name, name), 'detail': arg[:200], 'done': False})}\n\n"
+                    async with db.begin():  # keep the session's transactions clean for the saves below
+                        label, detail, result = await agent.run(db, current_user.id, raw, available, trace)
+                    yield f"data: {json.dumps({'type': 'step', 'id': step, 'label': label, 'detail': detail, 'done': True})}\n\n"
+                    scratch += [{"role": "assistant", "content": "".join(said) + f"[[tool: {raw}]]"},
+                                {"role": "user", "content": f"Result of {name}:\n{result}\n\n"
+                                                            "Continue: use another tool if you need one, or give your final answer."}]
 
         except (fair_use.LimitError, InputTooLongError, NoEligibleModelError, AllProvidersCapacityError) as e:
             await trace.save("".join(full_content), error=str(e))

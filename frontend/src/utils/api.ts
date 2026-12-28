@@ -202,8 +202,9 @@ export const chat = {
 // ─── Streaming ───────────────────────────────────────────────────────────────
 
 export interface StreamEvent {
-  type: 'meta' | 'delta' | 'done' | 'error' | 'memory' | 'task'
+  type: 'meta' | 'delta' | 'done' | 'error' | 'memory' | 'task' | 'step'
   content?: string
+  id?: number; label?: string; done?: boolean  // 'step': the agent using a tool (detail = its input)
   saved?: string[]
   created?: Task[]
   conversation_id?: number

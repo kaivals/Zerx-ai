@@ -203,7 +203,11 @@ async def route_and_complete(
     system_extra: str = "",
     images: list[str] | None = None,
     trace=None,
+    scratch: list[dict] | None = None,
+    step: int = 0,
 ) -> NormalizedResponse | RoutedStream:
+    """scratch: the agent's tool calls and their results so far this turn, sent after the user's message.
+    step > 0: a follow-up call in the same agent turn, recorded as "agent_step" so it isn't another message."""
     """own_keys: the user's connected accounts (provider → key), tried first. Without them the caller
     has already checked the user's shared limits; with them, they're checked here before the shared pool."""
     request_id = uuid.uuid4().hex[:16]
@@ -218,14 +222,15 @@ async def route_and_complete(
     system = NormalizedMessage(role="system", content=ZERX_SYSTEM_PROMPT + system_extra)  # + memory, tasks
     new = NormalizedMessage(role="user", content=new_user_message, images=images or [])
     history = [NormalizedMessage(role=m["role"], content=m["content"]) for m in conversation_messages[-20:]]
+    after = [NormalizedMessage(role=m["role"], content=m["content"]) for m in scratch or []]
     cap = settings.zerx_user_max_input_tokens_per_request
-    if cap and _estimate_tokens([system, new]) > cap:
+    if cap and _estimate_tokens([system, new, *after]) > cap:
         raise InputTooLongError(
             f"This message (with its attached files) is too long: about {_estimate_tokens([new])} tokens, "
             f"and the limit is {cap}. Shorten it or attach a smaller file.")
-    while cap and history and _estimate_tokens([system, *history, new]) > cap:
+    while cap and history and _estimate_tokens([system, *history, new, *after]) > cap:
         history.pop(0)  # oldest first: recent context matters most
-    normalized = [system, *history, new]
+    normalized = [system, *history, new, *after]
     estimated = _estimate_tokens(normalized)
 
     own_keys = own_keys or {}
@@ -247,7 +252,7 @@ async def route_and_complete(
         raise NoEligibleModelError(
             "No free AI model is available for this request right now (they may have reached their free "
             "limits, which reset daily). Please try again later.")
-    task_type = classification.task_type.value
+    task_type = "agent_step" if step else classification.task_type.value
     if trace:
         trace.data.update(task_type=task_type, request_id=request_id)
         trace.data["meta"].update(

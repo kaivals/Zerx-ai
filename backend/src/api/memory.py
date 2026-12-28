@@ -35,11 +35,12 @@ def system_block(memories: list[str]) -> str:
 SCHEDULE = "[[schedule:"
 IMAGE = "[[image:"
 EMAIL = "[[email:"
+TOOL = "[[tool:"  # the agent asking for a tool (src/agent.py)
 
 
 class MemoryFilter:
     """Removes hidden [[remember: …]] / [[schedule: …]] lines from a streamed reply and collects them."""
-    MARKS = (MARK, SCHEDULE, IMAGE, EMAIL)
+    MARKS = (MARK, SCHEDULE, IMAGE, EMAIL, TOOL)
 
     def __init__(self):
         self.buf, self.found = "", {m: [] for m in self.MARKS}
@@ -51,6 +52,10 @@ class MemoryFilter:
     @property
     def images(self) -> list[str]:
         return self.found[IMAGE]
+
+    @property
+    def tools(self) -> list[str]:
+        return self.found[TOOL]
 
     @property
     def emails(self) -> list[str]:
