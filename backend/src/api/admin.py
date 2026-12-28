@@ -51,6 +51,12 @@ def _provider_config() -> dict:
             "docs": "https://aistudio.google.com/app/apikey",
             "warning": "Free tier data used by Google to improve their products — disclose to users",
         },
+        "workersai": {
+            "configured": bool(settings.zerx_cloudflare_account_id and settings.zerx_cloudflare_api_token),
+            "key_hint": _hint(settings.zerx_cloudflare_api_token),
+            "docs": "https://dash.cloudflare.com/profile/api-tokens",
+            "warning": "Free 10,000 neurons/day, shared with image creation",
+        },
         "ollama": {
             "configured": bool(settings.zerx_ollama_base_url),
             "key_hint": None,

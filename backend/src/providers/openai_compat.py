@@ -206,6 +206,34 @@ class GroqAdapter(OpenAICompatAdapter):
         super().__init__("https://api.groq.com/openai/v1", api_key, timeout=30.0)
 
 
+class WorkersAIAdapter(OpenAICompatAdapter):
+    """Cloudflare Workers AI: open models on the platform owner's free 10,000 neurons/day (shared with images)."""
+    name = "workersai"
+
+    def __init__(self, account_id: str, api_token: str):
+        self._root = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai"
+        super().__init__(f"{self._root}/v1", api_token, timeout=60.0)
+
+    async def list_models(self) -> list[DiscoveredModel]:
+        # Retired models drop out of this list, so discovery marks them unavailable.
+        data = await self._get_json(f"{self._root}/models/search", params={"task": "Text Generation", "per_page": 500})
+        out = []
+        for m in data.get("result") or []:
+            name = m.get("name") if isinstance(m, dict) else None
+            if not name:
+                continue
+            props = {p.get("property_id"): p.get("value") for p in m.get("properties") or [] if isinstance(p, dict)}
+            try:
+                ctx = int(props.get("context_window") or 0) or None
+            except (TypeError, ValueError):
+                ctx = None
+            caps = ["tool_calling"] if str(props.get("function_calling")).lower() == "true" else []
+            # Free within the daily allowance; past it Cloudflare refuses (free plan), so it never bills by surprise.
+            out.append(DiscoveredModel(model_id=name, display_name=name, context_window=ctx,
+                                       capabilities=caps, is_free=True))
+        return out
+
+
 class OllamaAdapter(OpenAICompatAdapter):
     """Self-hosted: free by construction, so discovered models are routable."""
     name = "ollama"

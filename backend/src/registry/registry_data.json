@@ -3,16 +3,98 @@
   "last_updated": "2025-01-28",
   "models": [
     {
+      "id": "workersai::@cf/qwen/qwen3-30b-a3b-fp8",
+      "provider": "workersai",
+      "model_id": "@cf/qwen/qwen3-30b-a3b-fp8",
+      "display_name": "Qwen3 30B A3B",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": [
+        "general",
+        "coding",
+        "reasoning"
+      ],
+      "context_window": 32768,
+      "max_output_tokens": 4096,
+      "modalities": [
+        "text"
+      ],
+      "routing_weight": 1.0,
+      "priority": 1,
+      "quota": {
+        "note": "4,625 / 30,475 neurons per M in/out tokens. Fast (3B active)."
+      },
+      "admin_notes": "Cloudflare Workers AI; activated by discovery while Cloudflare lists it."
+    },
+    {
+      "id": "workersai::@cf/meta/llama-3.2-3b-instruct",
+      "provider": "workersai",
+      "model_id": "@cf/meta/llama-3.2-3b-instruct",
+      "display_name": "Llama 3.2 3B",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": [
+        "general"
+      ],
+      "context_window": 32768,
+      "max_output_tokens": 2048,
+      "modalities": [
+        "text"
+      ],
+      "routing_weight": 1.0,
+      "priority": 2,
+      "quota": {
+        "note": "4,625 / 30,475 neurons per M in/out tokens. Fast."
+      },
+      "admin_notes": "Cloudflare Workers AI; activated by discovery while Cloudflare lists it."
+    },
+    {
+      "id": "workersai::@cf/qwen/qwen3.8-27b",
+      "provider": "workersai",
+      "model_id": "@cf/qwen/qwen3.8-27b",
+      "display_name": "Qwen3.8 27B",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": [
+        "general",
+        "coding",
+        "reasoning",
+        "tool_calling",
+        "long_context"
+      ],
+      "context_window": 262144,
+      "max_output_tokens": 4096,
+      "modalities": [
+        "text"
+      ],
+      "routing_weight": 1.0,
+      "priority": 3,
+      "quota": {
+        "note": "40,909 / 290,909 neurons per M in/out tokens. Costly: last resort."
+      },
+      "admin_notes": "Cloudflare Workers AI; activated by discovery while Cloudflare lists it."
+    },
+    {
       "id": "openrouter::z-ai/glm-5.3:free",
       "provider": "openrouter",
       "model_id": "z-ai/glm-5.3:free",
       "display_name": "Z.ai GLM 5.3",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["general", "reasoning", "coding", "tool_calling", "structured_output", "long_context", "summarization"],
+      "capabilities": [
+        "general",
+        "reasoning",
+        "coding",
+        "tool_calling",
+        "structured_output",
+        "long_context",
+        "summarization"
+      ],
       "context_window": 1048576,
       "max_output_tokens": 65536,
-      "modalities": ["text"],
+      "modalities": [
+        "text"
+      ],
       "routing_weight": 0.9,
       "priority": 1,
       "quota": {
@@ -28,10 +110,22 @@
       "display_name": "Gemma 4 31B",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["general", "reasoning", "tool_calling", "vision", "multimodal", "structured_output", "long_context"],
+      "capabilities": [
+        "general",
+        "reasoning",
+        "tool_calling",
+        "vision",
+        "multimodal",
+        "structured_output",
+        "long_context"
+      ],
       "context_window": 262144,
       "max_output_tokens": 32768,
-      "modalities": ["text", "image", "video"],
+      "modalities": [
+        "text",
+        "image",
+        "video"
+      ],
       "routing_weight": 0.85,
       "priority": 2,
       "quota": {
@@ -47,10 +141,21 @@
       "display_name": "NVIDIA Nemotron 3.5 Super VL",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["general", "reasoning", "tool_calling", "vision", "multimodal", "long_context"],
+      "capabilities": [
+        "general",
+        "reasoning",
+        "tool_calling",
+        "vision",
+        "multimodal",
+        "long_context"
+      ],
       "context_window": 1000000,
       "max_output_tokens": 131072,
-      "modalities": ["text", "image", "video"],
+      "modalities": [
+        "text",
+        "image",
+        "video"
+      ],
       "routing_weight": 0.8,
       "priority": 3,
       "quota": {
@@ -68,10 +173,20 @@
       "display_name": "Particle AI Particle-1",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["coding", "tool_calling", "vision", "reasoning", "long_context", "structured_output"],
+      "capabilities": [
+        "coding",
+        "tool_calling",
+        "vision",
+        "reasoning",
+        "long_context",
+        "structured_output"
+      ],
       "context_window": 1048576,
       "max_output_tokens": 65536,
-      "modalities": ["text", "image"],
+      "modalities": [
+        "text",
+        "image"
+      ],
       "routing_weight": 0.8,
       "priority": 4,
       "quota": {
@@ -87,10 +202,18 @@
       "display_name": "Prime Intellect INTELLECT-4",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["reasoning", "coding", "tool_calling", "long_context", "structured_output"],
+      "capabilities": [
+        "reasoning",
+        "coding",
+        "tool_calling",
+        "long_context",
+        "structured_output"
+      ],
       "context_window": 1048576,
       "max_output_tokens": 131072,
-      "modalities": ["text"],
+      "modalities": [
+        "text"
+      ],
       "routing_weight": 0.75,
       "priority": 5,
       "quota": {
@@ -106,10 +229,17 @@
       "display_name": "Recursive Flint 1.1",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["coding", "tool_calling", "reasoning", "structured_output"],
+      "capabilities": [
+        "coding",
+        "tool_calling",
+        "reasoning",
+        "structured_output"
+      ],
       "context_window": 262144,
       "max_output_tokens": 65536,
-      "modalities": ["text"],
+      "modalities": [
+        "text"
+      ],
       "routing_weight": 0.7,
       "priority": 6,
       "quota": {
@@ -125,10 +255,16 @@
       "display_name": "NVIDIA Nemotron 3 Ultra 550B",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["reasoning", "tool_calling", "long_context"],
+      "capabilities": [
+        "reasoning",
+        "tool_calling",
+        "long_context"
+      ],
       "context_window": 1000000,
       "max_output_tokens": 65536,
-      "modalities": ["text"],
+      "modalities": [
+        "text"
+      ],
       "routing_weight": 0.75,
       "priority": 7,
       "quota": {
@@ -144,10 +280,25 @@
       "display_name": "Gemini Helium",
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
-      "capabilities": ["general", "reasoning", "coding", "tool_calling", "vision", "multimodal", "structured_output", "long_context", "summarization"],
+      "capabilities": [
+        "general",
+        "reasoning",
+        "coding",
+        "tool_calling",
+        "vision",
+        "multimodal",
+        "structured_output",
+        "long_context",
+        "summarization"
+      ],
       "context_window": 1048576,
       "max_output_tokens": 65536,
-      "modalities": ["text", "image", "audio", "video"],
+      "modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
       "routing_weight": 0.0,
       "priority": 10,
       "quota": {
@@ -162,10 +313,20 @@
       "display_name": "GPT-OSS 120B (Groq)",
       "status": "pending_verification",
       "free_status": "UNKNOWN",
-      "capabilities": ["general", "reasoning", "coding", "tool_calling", "web_search", "structured_output", "long_context"],
+      "capabilities": [
+        "general",
+        "reasoning",
+        "coding",
+        "tool_calling",
+        "web_search",
+        "structured_output",
+        "long_context"
+      ],
       "context_window": 131072,
       "max_output_tokens": 65536,
-      "modalities": ["text"],
+      "modalities": [
+        "text"
+      ],
       "routing_weight": 0.0,
       "priority": 20,
       "quota": {
@@ -182,10 +343,18 @@
       "display_name": "GPT-OSS 20B (Groq)",
       "status": "pending_verification",
       "free_status": "UNKNOWN",
-      "capabilities": ["general", "tool_calling", "web_search", "structured_output", "long_context"],
+      "capabilities": [
+        "general",
+        "tool_calling",
+        "web_search",
+        "structured_output",
+        "long_context"
+      ],
       "context_window": 131072,
       "max_output_tokens": 65536,
-      "modalities": ["text"],
+      "modalities": [
+        "text"
+      ],
       "routing_weight": 0.0,
       "priority": 21,
       "quota": {

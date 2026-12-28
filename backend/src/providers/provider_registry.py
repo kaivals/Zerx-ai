@@ -9,7 +9,7 @@ from src.providers.base import ProviderAdapter
 
 
 def get_adapters() -> dict[str, ProviderAdapter]:
-    from src.providers.openai_compat import GroqAdapter, OllamaAdapter, OpenRouterAdapter
+    from src.providers.openai_compat import GroqAdapter, OllamaAdapter, OpenRouterAdapter, WorkersAIAdapter
     from src.providers.gemini_adapter import GeminiAdapter
 
     adapters: dict[str, ProviderAdapter] = {}
@@ -19,6 +19,8 @@ def get_adapters() -> dict[str, ProviderAdapter]:
         adapters["groq"] = GroqAdapter(settings.zerx_groq_api_key)
     if settings.zerx_gemini_api_key:
         adapters["gemini"] = GeminiAdapter()
+    if settings.zerx_cloudflare_account_id and settings.zerx_cloudflare_api_token:
+        adapters["workersai"] = WorkersAIAdapter(settings.zerx_cloudflare_account_id, settings.zerx_cloudflare_api_token)
     if settings.zerx_ollama_base_url:
         adapters["ollama"] = OllamaAdapter(settings.zerx_ollama_base_url)
     return adapters
