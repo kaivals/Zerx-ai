@@ -1,0 +1,50 @@
+# Render Blueprint: ZERX backend on the Free plan ($0; no paid add-ons).
+# Dashboard → New → Blueprint → pick this repo. Values marked sync:false are asked for once.
+services:
+  - type: web
+    name: zerx-backend
+    runtime: python
+    plan: free                 # must be explicit: omitting it creates a paid instance
+    region: singapore          # closest Render region to India; cannot be changed later
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Alembic migrations run on startup (free services have no pre-deploy command).
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*' --timeout-keep-alive 75
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.16         # tested version; Render's default (3.14) is untested with these pins
+      - key: ZERX_ENV
+        value: production
+      - key: ZERX_SECRET_KEY
+        generateValue: true
+      - key: ZERX_DATABASE_URL           # Neon connection string (direct, not -pooler)
+        sync: false
+      - key: ZERX_CORS_ORIGINS           # your Pages URL, e.g. https://zerx.pages.dev
+        sync: false
+      - key: ZERX_GOOGLE_CLIENT_ID           # optional: Sign in with Google (docs/DEPLOYMENT.md 7b)
+        sync: false
+      - key: ZERX_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: ZERX_ALLOW_REGISTRATION
+        value: "true"
+      # Every 15 min instead of 5: lets Neon's compute scale to zero between cycles,
+      # keeping well inside the Free plan's 100 CU-hours/month.
+      - key: ZERX_PROVIDER_REFRESH_SECONDS
+        value: "900"
+      # Optional — leave empty to disable. Never put these in the frontend.
+      - key: ZERX_OPENROUTER_API_KEY
+        sync: false
+      - key: ZERX_GROQ_API_KEY
+        sync: false
+      - key: ZERX_GEMINI_API_KEY
+        sync: false
+      - key: ZERX_R2_ACCOUNT_ID
+        sync: false
+      - key: ZERX_R2_ACCESS_KEY_ID
+        sync: false
+      - key: ZERX_R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: ZERX_R2_BUCKET_NAME
+        value: zerx-files

@@ -1,0 +1,28 @@
+# Environment
+.env
+.env.local
+.env.production
+
+# Python
+backend/venv/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/zerx.db
+backend/zerx_test.db
+*.db
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Misc
+.DS_Store
+*.log
+
+# Database exports (contain user data)
+backups/
+*.dump
+
+# Local tooling (dev servers, personal settings)
+.claude/

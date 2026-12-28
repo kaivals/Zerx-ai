@@ -1,0 +1,387 @@
+"""
+Chat API endpoints.
+POST /chat/send      — non-streaming
+POST /chat/stream    — streaming via Server-Sent Events
+GET  /chat/conversations — list conversations
+GET  /chat/conversations/{id} — get conversation with messages
+DELETE /chat/conversations/{id} — delete conversation
+"""
+from __future__ import annotations
+import logging
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, delete
+from pydantic import BaseModel, Field
+
+from src.models.db import get_db, User, Conversation, Message
+from src.auth.dependencies import get_current_user
+from src.api.files import link_attachments, attachment_context, image_urls
+from src.api.connections import personal_keys
+from src.api import memory, tasks
+from src.quota import fair_use
+from src.router.model_router import (
+    route_and_complete, NoEligibleModelError, AllProvidersCapacityError, InputTooLongError
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+# ─── Schemas ─────────────────────────────────────────────────────────────────
+
+class SendMessageRequest(BaseModel):
+    conversation_id: int | None = None      # None = new conversation
+    message: str = Field(..., min_length=1, max_length=32000)
+    attachment_ids: list[int] = Field(default_factory=list, max_length=10)
+    timezone: str | None = Field(default=None, max_length=64)  # browser's IANA zone, for scheduling
+
+
+class MessageOut(BaseModel):
+    id: int
+    role: str
+    content: str
+    model_id: str | None
+    provider: str | None
+
+
+class SendMessageResponse(BaseModel):
+    conversation_id: int
+    message: MessageOut
+
+
+class ConversationOut(BaseModel):
+    id: int
+    title: str | None
+    updated_at: str
+
+
+# ─── Helpers ─────────────────────────────────────────────────────────────────
+
+async def _get_or_create_conversation(
+    db: AsyncSession, user_id: int, conversation_id: int | None, first_message: str
+) -> Conversation:
+    if conversation_id:
+        result = await db.execute(
+            select(Conversation).where(
+                Conversation.id == conversation_id,
+                Conversation.user_id == user_id,
+            )
+        )
+        conv = result.scalar_one_or_none()
+        if not conv:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return conv
+
+    # Auto-generate title from first message
+    title = first_message[:60].strip()
+    if len(first_message) > 60:
+        title += "…"
+    conv = Conversation(user_id=user_id, title=title)
+    db.add(conv)
+    await db.flush()
+    return conv
+
+
+async def _load_history(db: AsyncSession, conversation_id: int) -> list[dict]:
+    result = await db.execute(
+        select(Message)
+        .where(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at)
+    )
+    return [
+        {"role": msg.role, "content": msg.content}
+        for msg in result.scalars().all()
+        if msg.role in ("user", "assistant")
+    ]
+
+
+async def _model_input(db: AsyncSession, user_id: int, conv_id: int,
+                       body: SendMessageRequest) -> tuple[str, list[dict], list[str]]:
+    """Link new attachments, then return (message for the model, classifier attachments, images to show it).
+    Images go to a vision model with the message they're attached to.
+    ponytail: later turns see only the image's name; resend history images if follow-ups need them."""
+    new = await link_attachments(db, user_id, conv_id, body.attachment_ids)
+    await db.flush()
+    images = await image_urls(user_id, new)
+    context = await attachment_context(db, user_id, conv_id)
+    kinds = [{"type": "image"}] * bool(images) + [{"type": "file"}] * any(
+        a.content_type not in {"image/png", "image/jpeg", "image/gif", "image/webp"} for a in new)
+    if not context:
+        return body.message, kinds, images
+    return f"{context}\n\n{body.message}", kinds or [{"type": "file"}], images
+
+
+def _limit_http(e: fair_use.LimitError) -> HTTPException:
+    # 429 = this user's own allowance; 503 = shared platform capacity.
+    return HTTPException(status_code=429 if e.user_level else 503, detail=e.detail,
+                         headers={"Retry-After": str(e.retry_after)})
+
+
+async def _check_limits(db: AsyncSession, user_id: int) -> dict[str, str]:
+    """Returns the user's own connected keys. With one, the shared limits are checked by the router
+    only if it has to fall back to the shared pool."""
+    keys = await personal_keys(db, user_id)
+    if keys:
+        return keys
+    try:
+        await fair_use.check(db, user_id)
+    except fair_use.LimitError as e:
+        raise _limit_http(e)
+    return keys
+
+
+# ─── Routes ──────────────────────────────────────────────────────────────────
+
+@router.post("/send", response_model=SendMessageResponse)
+async def send_message(
+    body: SendMessageRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    own_keys = await _check_limits(db, current_user.id)
+    conv = await _get_or_create_conversation(
+        db, current_user.id, body.conversation_id, body.message
+    )
+
+    history = await _load_history(db, conv.id)
+    model_message, attachments, images = await _model_input(db, current_user.id, conv.id, body)
+
+    # Save user message
+    user_msg = Message(
+        conversation_id=conv.id,
+        role="user",
+        content=body.message,
+    )
+    db.add(user_msg)
+    mems = await memory.load(db, current_user.id)
+    # Commit before calling the model: never hold a DB transaction open for the length of an AI reply.
+    # Like /stream, the user's message is kept even if no model can answer.
+    await db.commit()
+    conv_id = conv.id
+
+    # Route through Universal Model Bridge
+    try:
+        async with fair_use.slot(current_user.id):
+            response = await route_and_complete(
+                conversation_messages=history,
+                new_user_message=model_message,
+                user_id=current_user.id,
+                attachments=attachments,
+                images=images,
+                stream=False,
+                own_keys=own_keys,
+                system_extra=memory.system_block(mems) + tasks.system_block(body.timezone),
+            )
+        mf = memory.MemoryFilter()
+        response.content = (mf.feed(response.content) + mf.finish()).rstrip()
+        await memory.save(db, current_user.id, mf.facts)
+        for raw in mf.schedules:
+            await tasks.create_from_marker(db, current_user.id, raw, body.timezone)
+    except fair_use.LimitError as e:
+        raise _limit_http(e)
+    except InputTooLongError as e:
+        raise HTTPException(status_code=413, detail=str(e))
+    except (NoEligibleModelError, AllProvidersCapacityError) as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        logger.error("Unexpected routing error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="An unexpected error occurred")
+
+    # Save assistant response
+    assistant_msg = Message(
+        conversation_id=conv_id,
+        role="assistant",
+        content=response.content,
+        model_id=response.model_id,
+        provider=response.provider,
+    )
+    db.add(assistant_msg)
+    await db.commit()
+    await db.refresh(assistant_msg)
+
+    return SendMessageResponse(
+        conversation_id=conv_id,
+        message=MessageOut(
+            id=assistant_msg.id,
+            role="assistant",
+            content=response.content,
+            model_id=response.model_id,
+            provider=response.provider,
+        ),
+    )
+
+
+@router.post("/stream")
+async def stream_message(
+    body: SendMessageRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Streams the assistant response as Server-Sent Events.
+    Frontend reads event: data lines and assembles the message.
+    """
+    own_keys = await _check_limits(db, current_user.id)
+    conv = await _get_or_create_conversation(
+        db, current_user.id, body.conversation_id, body.message
+    )
+    conv_id = conv.id
+
+    history = await _load_history(db, conv_id)
+    model_message, attachments, images = await _model_input(db, current_user.id, conv_id, body)
+
+    # Save user message immediately
+    user_msg = Message(
+        conversation_id=conv_id,
+        role="user",
+        content=body.message,
+    )
+    db.add(user_msg)
+    mems = await memory.load(db, current_user.id)
+    await db.commit()
+
+    async def event_generator():
+        import json
+
+        # Send conversation_id first so frontend can track it
+        yield f"data: {json.dumps({'type': 'meta', 'conversation_id': conv_id})}\n\n"
+
+        full_content = []
+        mf = memory.MemoryFilter()
+        model_id_used = None
+        provider_used = None
+        model_name = None
+
+        try:
+            # Held for the whole reply, so parallel tabs/devices share the user's concurrency limit.
+            async with fair_use.slot(current_user.id):
+                stream = await route_and_complete(
+                    conversation_messages=history,
+                    new_user_message=model_message,
+                    user_id=current_user.id,
+                    attachments=attachments,
+                    images=images,
+                    stream=True,
+                    own_keys=own_keys,
+                    system_extra=memory.system_block(mems) + tasks.system_block(body.timezone),
+                )
+                model_id_used, provider_used = stream.model.model_id, stream.model.provider
+                model_name = stream.model.display_name
+                async for chunk in stream:
+                    text = mf.feed(chunk.delta) if chunk.delta else ""
+                    if text:
+                        full_content.append(text)
+                        yield f"data: {json.dumps({'type': 'delta', 'content': text})}\n\n"
+                if tail := mf.finish():
+                    full_content.append(tail)
+                    yield f"data: {json.dumps({'type': 'delta', 'content': tail})}\n\n"
+
+        except (fair_use.LimitError, InputTooLongError, NoEligibleModelError, AllProvidersCapacityError) as e:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(e)})}\n\n"
+            return
+        except Exception as e:
+            logger.error("Stream error: %s", e, exc_info=True)
+            yield f"data: {json.dumps({'type': 'error', 'detail': 'An unexpected error occurred'})}\n\n"
+            return
+
+        # Save complete assistant message
+        final_content = "".join(full_content).rstrip()
+        async with db.begin():
+            db.add(Message(
+                conversation_id=conv_id,
+                role="assistant",
+                content=final_content,
+                model_id=model_id_used,
+                provider=provider_used,
+            ))
+            saved = await memory.save(db, current_user.id, mf.facts)
+            made = [t for raw in mf.schedules if (t := await tasks.create_from_marker(db, current_user.id, raw, body.timezone))]
+            made = [tasks.out(t) for t in made]
+        if made:
+            yield f"data: {json.dumps({'type': 'task', 'created': made})}\n\n"
+        if saved:
+            yield f"data: {json.dumps({'type': 'memory', 'saved': saved})}\n\n"
+
+        yield f"data: {json.dumps({'type': 'done', 'model': model_name})}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/conversations", response_model=list[ConversationOut])
+async def list_conversations(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Conversation)
+        .where(Conversation.user_id == current_user.id)
+        .order_by(Conversation.updated_at.desc())
+        .limit(50)
+    )
+    return [
+        ConversationOut(
+            id=c.id,
+            title=c.title,
+            updated_at=c.updated_at.isoformat(),
+        )
+        for c in result.scalars().all()
+    ]
+
+
+@router.get("/conversations/{conversation_id}")
+async def get_conversation(
+    conversation_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == current_user.id,
+        )
+    )
+    conv = result.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    msgs_result = await db.execute(
+        select(Message)
+        .where(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at)
+    )
+    messages = [
+        {"id": m.id, "role": m.role, "content": m.content, "model_id": m.model_id}
+        for m in msgs_result.scalars().all()
+    ]
+
+    return {"id": conv.id, "title": conv.title, "messages": messages}
+
+
+@router.delete("/conversations/{conversation_id}")
+async def delete_conversation(
+    conversation_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == current_user.id,
+        )
+    )
+    conv = result.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    await db.execute(delete(Message).where(Message.conversation_id == conversation_id))
+    await db.delete(conv)
+    await db.commit()
+    return {"detail": "Deleted"}

@@ -1,0 +1,64 @@
+.panel {
+  position: relative; width: 340px; flex-shrink: 0; overflow-y: auto;
+  border-left: 1px solid var(--border); background: var(--bg-secondary);
+  padding: calc(1.25rem + env(safe-area-inset-top)) 1.1rem calc(1.25rem + env(safe-area-inset-bottom));
+}
+.close { position: absolute; top: calc(0.75rem + env(safe-area-inset-top)); right: 0.75rem; background: none; border: none; color: var(--text-secondary); padding: 0.4rem; }
+
+.hero { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0.75rem 0 1.25rem; }
+.orb {
+  width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #e6ddff, #9b82ff 45%, #4b35b8 80%);
+  box-shadow: 0 0 40px rgba(124, 92, 252, 0.45); animation: breathe 4s ease-in-out infinite;
+}
+.eyes { color: #2a1d6e; font-weight: 700; letter-spacing: 0.4rem; margin-left: 0.4rem; }
+@keyframes breathe { 50% { transform: scale(1.04); box-shadow: 0 0 56px rgba(124, 92, 252, 0.6); } }
+@media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+.name { font-size: 1.3rem; margin-top: 0.5rem; }
+.status { font-size: 0.82rem; color: var(--text-secondary); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-right: 0.4rem; }
+
+.tabs { display: flex; gap: 0.25rem; padding: 0.25rem; background: var(--bg-tertiary); border-radius: 999px; margin-bottom: 1rem; }
+.tab, .tabOn { flex: 1; white-space: nowrap; border: none; border-radius: 999px; padding: 0.4rem; font-size: 0.82rem; background: transparent; color: var(--text-secondary); }
+.tabOn { background: var(--bg-hover); color: var(--text-primary); }
+
+.body { display: flex; flex-direction: column; gap: 0.75rem; }
+.help, .muted { color: var(--text-muted); font-size: 0.8rem; }
+.addRow { display: flex; gap: 0.4rem; }
+.input {
+  flex: 1; min-width: 0; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 0.45rem 0.6rem; font-size: 16px;
+}
+.input:focus { outline: none; border-color: var(--accent); }
+.addBtn { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 0 0.8rem; font-weight: 600; }
+.addBtn:disabled { opacity: 0.5; }
+.list { list-style: none; display: flex; flex-direction: column; gap: 0.4rem; }
+.item {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; font-size: 0.86rem;
+  background: var(--bg-tertiary); border-radius: 8px; padding: 0.5rem 0.65rem;
+}
+.del { background: none; border: none; color: var(--text-muted); flex-shrink: 0; }
+.del:hover { color: var(--danger); }
+.forget { align-self: flex-start; background: none; border: none; color: var(--danger); font-size: 0.8rem; padding: 0; }
+.link { color: var(--accent); font-size: 0.85rem; text-decoration: none; }
+.error { color: #ff9a9a; font-size: 0.82rem; }
+
+.form { display: flex; flex-direction: column; gap: 0.5rem; background: var(--bg-tertiary); padding: 0.65rem; border-radius: 10px; }
+.form .input { background: var(--bg-secondary); font-family: inherit; resize: vertical; }
+.ghost { background: none; border: 1px solid var(--border); color: var(--text-primary); border-radius: 8px; padding: 0.5rem 0.8rem; }
+.task { display: flex; gap: 0.65rem; background: var(--bg-tertiary); border-radius: 10px; padding: 0.65rem; font-size: 0.86rem; }
+.paused { opacity: 0.6; }
+.clock {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: var(--bg-hover);
+  display: flex; align-items: center; justify-content: center;
+}
+.taskMain { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.taskWhen { color: var(--text-secondary); }
+.taskActions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.3rem; font-size: 0.8rem; }
+.taskActions a, .taskActions button { background: none; border: none; padding: 0; color: var(--accent); text-decoration: none; font-size: inherit; }
+.taskActions .danger { color: var(--text-muted); }
+.taskActions .danger:hover { color: var(--danger); }
+
+@media (max-width: 767px) {
+  .panel { position: fixed; inset: 0; width: auto; z-index: 40; border-left: none; }
+}

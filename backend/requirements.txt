@@ -1,0 +1,19 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+sqlalchemy[asyncio]==2.0.36
+aiosqlite==0.20.0
+alembic==1.14.0
+pydantic[email]==2.10.4
+pydantic-settings==2.7.0
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1  # passlib 1.7.4 breaks on bcrypt>=4.1
+bcrypt==4.0.1  # passlib 1.7.4 breaks on bcrypt>=4.1 (hash() raises on every call with 5.x)
+python-multipart==0.0.20
+httpx==0.28.1
+tiktoken==0.8.0
+python-dotenv==1.0.1
+aiohttp==3.11.11
+aioboto3==13.3.0  # keep botocore <1.36: newer default checksums broke R2 uploads
+asyncpg==0.32.0
+anthropic==2.25.0  # Claude, only for users who connect their own key

@@ -1,0 +1,149 @@
+from pydantic_settings import BaseSettings
+from pydantic import field_validator
+from typing import List
+import os
+
+
+class Settings(BaseSettings):
+    # App
+    zerx_env: str = "development"
+    zerx_secret_key: str  # Required — no default
+    zerx_allow_registration: bool = True
+
+    # Database
+    zerx_database_url: str = "sqlite+aiosqlite:///./zerx.db"
+
+    # CORS
+    zerx_cors_origins: str = "http://localhost:5173,http://localhost:3000"
+
+    # Provider credentials — empty string means provider is disabled
+    zerx_openrouter_api_key: str = ""
+    zerx_groq_api_key: str = ""
+    zerx_gemini_api_key: str = ""
+    zerx_cloudflare_account_id: str = ""
+    zerx_cloudflare_api_token: str = ""
+
+    # Self-hosted Ollama (e.g. http://localhost:11434) — empty disables it
+    zerx_ollama_base_url: str = ""
+    zerx_ollama_models: str = ""  # comma-separated allowlist; empty = every chat-capable local model
+
+    # Provider infrastructure
+    zerx_provider_refresh_seconds: int = 300          # discovery + health check interval
+    zerx_google_client_id: str = ""                   # Sign in with Google (off when empty)
+    zerx_google_client_secret: str = ""
+    zerx_public_url: str = ""                         # the app's public origin; defaults to the first CORS origin
+    zerx_cron_secret: str = ""  # lets an external cron call POST /api/tasks/tick; empty = endpoint off
+    zerx_user_connections: bool = True                # users may connect their own OpenRouter account
+    zerx_encryption_key: str = ""                     # encrypts users' provider keys; defaults to one derived from ZERX_SECRET_KEY
+    zerx_auto_add_free_models: bool = True            # route newly discovered, verified-free models
+    # OpenRouter's free-model cap is account-wide per UTC day: 50, or 1000 once you have bought ≥10 credits.
+    zerx_openrouter_free_requests_per_day: int = 50
+    zerx_provider_max_concurrency: int = 8            # in-flight requests per hosted provider
+    zerx_ollama_max_concurrency: int = 2              # local hardware is the bottleneck
+
+    # Admin
+    zerx_admin_email: str = "admin@example.com"
+
+    # Per-user daily limits
+    # Fair-use limits (every user gets these automatically; 0 disables a limit).
+    # Counted from usage_records in the database, so restarts and extra sessions can't reset them.
+    zerx_user_max_requests_per_day: int = 30
+    zerx_user_max_requests_per_month: int = 500
+    zerx_user_max_input_tokens_per_day: int = 200000
+    zerx_user_max_output_tokens_per_day: int = 60000
+    zerx_user_max_input_tokens_per_request: int = 16000   # older history is trimmed to fit
+    zerx_user_max_output_tokens_per_request: int = 2048
+    zerx_user_max_concurrent_requests: int = 2
+    zerx_platform_max_requests_per_day: int = 1000         # all users together, across providers
+
+    # Cloudflare R2 Storage (optional — if not set, file uploads disabled)
+    zerx_r2_account_id: str = ""
+    zerx_r2_access_key_id: str = ""
+    zerx_r2_secret_access_key: str = ""
+    zerx_r2_bucket_name: str = "zerx-files"
+    # Storage caps keep R2 inside its 10 GB free allowance (R2 bills anything above it).
+    zerx_storage_max_total_bytes: int = 8 * 1024**3
+    zerx_storage_max_user_bytes: int = 200 * 1024**2
+    zerx_r2_endpoint: str = ""  # optional override; default derived from account id
+
+    # Cloudflare KV (optional — if not set, falls back to in-memory cache)
+    zerx_kv_namespace_id: str = ""
+    zerx_kv_api_token: str = ""
+
+    @property
+    def r2_endpoint(self) -> str:
+        if self.zerx_r2_endpoint:
+            return self.zerx_r2_endpoint
+        return f"https://{self.zerx_r2_account_id}.r2.cloudflarestorage.com" if self.zerx_r2_account_id else ""
+
+    @property
+    def r2_enabled(self) -> bool:
+        return bool(self.r2_endpoint and self.zerx_r2_access_key_id and self.zerx_r2_secret_access_key)
+
+    @property
+    def kv_account_id(self) -> str:
+        return self.zerx_cloudflare_account_id or self.zerx_r2_account_id
+
+    @property
+    def kv_enabled(self) -> bool:
+        return bool(self.kv_account_id and self.zerx_kv_namespace_id and self.zerx_kv_api_token)
+
+    @property
+    def public_url(self) -> str:
+        return (self.zerx_public_url or self.cors_origins[0]).rstrip("/")
+
+    @property
+    def cors_origins(self) -> List[str]:
+        return [o.strip() for o in self.zerx_cors_origins.split(",") if o.strip()]
+
+    @field_validator("zerx_database_url")
+    @classmethod
+    def normalize_database_url(cls, v: str) -> str:
+        """Accept the plain postgres:// URLs Neon/Render hand out and adapt them for asyncpg."""
+        from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+        if v.startswith(("postgres://", "postgresql://")):
+            v = "postgresql+asyncpg://" + v.split("://", 1)[1]
+        if not v.startswith("postgresql+asyncpg://"):
+            return v
+        parts = urlsplit(v)
+        query = dict(parse_qsl(parts.query))
+        # asyncpg rejects libpq-only parameters; map sslmode onto asyncpg's ssl argument.
+        sslmode = query.pop("sslmode", None)
+        query.pop("channel_binding", None)
+        if sslmode and "ssl" not in query:
+            query["ssl"] = sslmode
+        return urlunsplit(parts._replace(query=urlencode(query)))
+
+    @property
+    def is_production(self) -> bool:
+        return self.zerx_env == "production"
+
+    class Config:
+        env_file = ".env"
+        case_sensitive = False
+        extra = "ignore"
+
+
+# Instantiate and validate
+try:
+    settings = Settings()
+except Exception as e:
+    import sys
+    print("\n❌ Configuration Error:", str(e))
+    print("\nZERX requires a secret key in your .env file:")
+    print("  ZERX_SECRET_KEY=your-long-random-secret-string")
+    print("\nGenerate one with: python3 -c 'import secrets; print(secrets.token_urlsafe(64))'")
+    sys.exit(1)
+
+# Validate secret key strength
+if settings.is_production and settings.zerx_database_url.startswith("sqlite"):
+    import sys
+    # Free hosts (Render) have an ephemeral disk: SQLite there silently loses every account on redeploy.
+    print("\n❌ ZERX_ENV=production requires a PostgreSQL ZERX_DATABASE_URL (SQLite would lose data on redeploy)")
+    sys.exit(1)
+
+if len(settings.zerx_secret_key) < 32:
+    import sys
+    print("\n❌ ZERX_SECRET_KEY is too weak (must be at least 32 characters)")
+    print("Generate a strong one: python3 -c 'import secrets; print(secrets.token_urlsafe(64))'")
+    sys.exit(1)

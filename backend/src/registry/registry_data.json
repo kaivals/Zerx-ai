@@ -1,0 +1,199 @@
+{
+  "schema_version": "1.0",
+  "last_updated": "2025-01-28",
+  "models": [
+    {
+      "id": "openrouter::z-ai/glm-5.3:free",
+      "provider": "openrouter",
+      "model_id": "z-ai/glm-5.3:free",
+      "display_name": "Z.ai GLM 5.3",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["general", "reasoning", "coding", "tool_calling", "structured_output", "long_context", "summarization"],
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "modalities": ["text"],
+      "routing_weight": 0.9,
+      "priority": 1,
+      "quota": {
+        "requests_per_day": 50,
+        "note": "50 req/day free; 1000/day with $10+ OpenRouter credits"
+      },
+      "benchmark_scores": {}
+    },
+    {
+      "id": "openrouter::google/gemma-4-31b-it:free",
+      "provider": "openrouter",
+      "model_id": "google/gemma-4-31b-it:free",
+      "display_name": "Gemma 4 31B",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["general", "reasoning", "tool_calling", "vision", "multimodal", "structured_output", "long_context"],
+      "context_window": 262144,
+      "max_output_tokens": 32768,
+      "modalities": ["text", "image", "video"],
+      "routing_weight": 0.85,
+      "priority": 2,
+      "quota": {
+        "requests_per_day": 50,
+        "note": "50 req/day free; 1000/day with $10+ OpenRouter credits"
+      },
+      "benchmark_scores": {}
+    },
+    {
+      "id": "openrouter::nvidia/nemotron-3.5-super-vl:free",
+      "provider": "openrouter",
+      "model_id": "nvidia/nemotron-3.5-super-vl:free",
+      "display_name": "NVIDIA Nemotron 3.5 Super VL",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["general", "reasoning", "tool_calling", "vision", "multimodal", "long_context"],
+      "context_window": 1000000,
+      "max_output_tokens": 131072,
+      "modalities": ["text", "image", "video"],
+      "routing_weight": 0.8,
+      "priority": 3,
+      "quota": {
+        "requests_per_day": 50,
+        "note": "50 req/day free; 1000/day with $10+ OpenRouter credits"
+      },
+      "benchmark_scores": {
+        "openrouter_intelligence_index": 13
+      }
+    },
+    {
+      "id": "openrouter::particle-ai/particle-1:free",
+      "provider": "openrouter",
+      "model_id": "particle-ai/particle-1:free",
+      "display_name": "Particle AI Particle-1",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["coding", "tool_calling", "vision", "reasoning", "long_context", "structured_output"],
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "modalities": ["text", "image"],
+      "routing_weight": 0.8,
+      "priority": 4,
+      "quota": {
+        "requests_per_day": 50,
+        "note": "50 req/day free; 1000/day with $10+ OpenRouter credits"
+      },
+      "benchmark_scores": {}
+    },
+    {
+      "id": "openrouter::prime-intellect/intellect-4:free",
+      "provider": "openrouter",
+      "model_id": "prime-intellect/intellect-4:free",
+      "display_name": "Prime Intellect INTELLECT-4",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["reasoning", "coding", "tool_calling", "long_context", "structured_output"],
+      "context_window": 1048576,
+      "max_output_tokens": 131072,
+      "modalities": ["text"],
+      "routing_weight": 0.75,
+      "priority": 5,
+      "quota": {
+        "requests_per_day": 50,
+        "note": "50 req/day free; 1000/day with $10+ OpenRouter credits"
+      },
+      "benchmark_scores": {}
+    },
+    {
+      "id": "openrouter::recursive/flint-v1.1:free",
+      "provider": "openrouter",
+      "model_id": "recursive/flint-v1.1:free",
+      "display_name": "Recursive Flint 1.1",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["coding", "tool_calling", "reasoning", "structured_output"],
+      "context_window": 262144,
+      "max_output_tokens": 65536,
+      "modalities": ["text"],
+      "routing_weight": 0.7,
+      "priority": 6,
+      "quota": {
+        "requests_per_day": 50,
+        "note": "50 req/day free; 1000/day with $10+ OpenRouter credits"
+      },
+      "benchmark_scores": {}
+    },
+    {
+      "id": "openrouter::nvidia/nemotron-3-ultra-550b-a55b:free",
+      "provider": "openrouter",
+      "model_id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "display_name": "NVIDIA Nemotron 3 Ultra 550B",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["reasoning", "tool_calling", "long_context"],
+      "context_window": 1000000,
+      "max_output_tokens": 65536,
+      "modalities": ["text"],
+      "routing_weight": 0.75,
+      "priority": 7,
+      "quota": {
+        "requests_per_day": 50,
+        "note": "50 req/day free; 1000/day with $10+ OpenRouter credits"
+      },
+      "benchmark_scores": {}
+    },
+    {
+      "id": "gemini::gemini-helium",
+      "provider": "gemini",
+      "model_id": "gemini-helium",
+      "display_name": "Gemini Helium",
+      "status": "pending_verification",
+      "free_status": "RECURRING_FREE_TIER",
+      "capabilities": ["general", "reasoning", "coding", "tool_calling", "vision", "multimodal", "structured_output", "long_context", "summarization"],
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "modalities": ["text", "image", "audio", "video"],
+      "routing_weight": 0.0,
+      "priority": 10,
+      "quota": {
+        "note": "Free tier rate limits unknown until account is created. Data used to improve Google products on free tier."
+      },
+      "admin_notes": "DO NOT ENABLE (routing_weight=0) until admin verifies multi-user terms and discloses data policy to users."
+    },
+    {
+      "id": "groq::openai/gpt-oss-120b",
+      "provider": "groq",
+      "model_id": "openai/gpt-oss-120b",
+      "display_name": "GPT-OSS 120B (Groq)",
+      "status": "pending_verification",
+      "free_status": "UNKNOWN",
+      "capabilities": ["general", "reasoning", "coding", "tool_calling", "web_search", "structured_output", "long_context"],
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "modalities": ["text"],
+      "routing_weight": 0.0,
+      "priority": 20,
+      "quota": {
+        "requests_per_minute": 10,
+        "requests_per_day": 100,
+        "note": "Developer plan — $0.33/$0.71 per M tokens. Free tier unverified."
+      },
+      "admin_notes": "DO NOT ENABLE until admin verifies free tier terms for multi-user apps."
+    },
+    {
+      "id": "groq::openai/gpt-oss-20b",
+      "provider": "groq",
+      "model_id": "openai/gpt-oss-20b",
+      "display_name": "GPT-OSS 20B (Groq)",
+      "status": "pending_verification",
+      "free_status": "UNKNOWN",
+      "capabilities": ["general", "tool_calling", "web_search", "structured_output", "long_context"],
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "modalities": ["text"],
+      "routing_weight": 0.0,
+      "priority": 21,
+      "quota": {
+        "requests_per_minute": 10,
+        "requests_per_day": 100,
+        "note": "Developer plan — $0.17/$0.36 per M tokens. Free tier unverified."
+      },
+      "admin_notes": "DO NOT ENABLE until admin verifies free tier terms for multi-user apps."
+    }
+  ]
+}
