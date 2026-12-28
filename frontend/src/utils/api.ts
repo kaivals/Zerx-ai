@@ -521,7 +521,12 @@ export interface TraceSummary {
   input_tokens: number; output_tokens: number; neurons: number; neuron_budget: number; models: [string, number][]
 }
 
+export interface LimitField { key: string; label: string; help: string; value: number; default: number; min: number; max: number }
+export interface LimitGroups { groups: { name: string; fields: LimitField[] }[] }
+
 export const admin = {
+  limits: () => request<LimitGroups>('GET', '/admin/limits'),
+  saveLimits: (values: Record<string, number>) => request<LimitGroups>('PUT', '/admin/limits', { values }),
   traces: (status = '', q = '') =>
     request<{ summary: TraceSummary; traces: TraceRow[] }>('GET', `/admin/traces?${new URLSearchParams({ status, q, limit: '100' })}`),
   trace: (id: number) => request<TraceDetail>('GET', `/admin/traces/${id}`),

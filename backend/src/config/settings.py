@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     zerx_tavily_api_key: str = ""                     # web search for live data (off when empty)
     zerx_search_user_per_day: int = 10                # Tavily free plan: 1,000 searches a month in all
     zerx_search_platform_per_day: int = 30            # 30 a day ≈ 900 a month: stays inside the free plan
+    zerx_agent_max_tool_calls: int = 3                # agent: searches/mail reads before it must answer
     zerx_public_url: str = ""                         # the app's public origin; defaults to the first CORS origin
     zerx_user_max_images_per_day: int = 3          # Cloudflare Workers AI free allowance is shared by everyone
     zerx_admin_max_images_per_day: int = 20        # admins test image creation; the platform caps still apply

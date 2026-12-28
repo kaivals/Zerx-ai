@@ -2,7 +2,7 @@
 The ZERX agent: in chat, the model may look things up before it answers, in a loop.
 
 It asks for a tool with one hidden line, `[[tool: web_search | gold price today]]`. ZERX runs it, gives the model
-the result, and calls it again, up to MAX_TOOL_CALLS times; then it must answer. Plain text, not a provider's
+the result, and calls it again, up to max_calls() times (Admin → Limits); then it must answer. Plain text, not a provider's
 native tool calling, so it works with every model ZERX routes to (Workers AI, Ollama, the user's own keys).
 
 Tools only read (web, Gmail). Anything with an effect stays as it was: images, Gmail drafts (never sent),
@@ -15,12 +15,16 @@ import time
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api import gmail, web_search
+from src.config.settings import settings
 
 MARK = "[[tool:"
-MAX_TOOL_CALLS = 3
 RESULT_CHARS = 2500  # ponytail: tool results are cut to fit the 4,000-token request cap; raise both together
 
 LABELS = {"web_search": "Searching the web", "read_email": "Reading your Gmail"}
+
+
+def max_calls() -> int:
+    return settings.zerx_agent_max_tool_calls  # admins change it in Admin → Limits
 
 
 async def tools(db: AsyncSession, user_id: int) -> dict[str, str]:

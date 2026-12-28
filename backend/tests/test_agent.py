@@ -62,3 +62,29 @@ async def test_no_tools_means_one_call(client, gw, monkeypatch):
     n = len(fakes["p1"].calls)
     await stream(client, h, msg="hi")
     assert len(fakes["p1"].calls) == n + 1 and "Agent:" not in fakes["p1"].calls[-1].messages[0].content
+
+
+async def test_admin_changes_limits_and_they_apply(client):
+    from src.api import limits
+    from tests.test_registry_cache import make_admin
+    await _new_user(client)
+    other = await _new_user(client)
+    assert (await client.get("/api/admin/limits", headers=other)).status_code == 403
+    h = await _new_user(client)
+    await make_admin(client, h)
+    groups = (await client.get("/api/admin/limits", headers=h)).json()["groups"]
+    field = next(f for g in groups for f in g["fields"] if f["key"] == "zerx_agent_max_tool_calls")
+    assert field["value"] == field["default"] == 3
+    bad = await client.put("/api/admin/limits", headers=h, json={"values": {"zerx_agent_max_tool_calls": 99}})
+    assert bad.status_code == 400 and "between" in bad.json()["detail"]
+    assert (await client.put("/api/admin/limits", headers=h, json={"values": {"nope": 1}})).status_code == 400
+    try:
+        r = await client.put("/api/admin/limits", headers=h, json={"values": {"zerx_agent_max_tool_calls": 5,
+                                                                               "zerx_user_max_images_per_day": 7}})
+        assert r.status_code == 200 and settings.zerx_agent_max_tool_calls == 5 and settings.zerx_user_max_images_per_day == 7
+        settings.zerx_agent_max_tool_calls = 1  # as after a restart: saved values come back from the database
+        await limits.load()
+        assert settings.zerx_agent_max_tool_calls == 5
+    finally:
+        await client.put("/api/admin/limits", headers=h, json={"values": {k: limits.DEFAULTS[k] for k in limits.KEYS}})
+    assert settings.zerx_agent_max_tool_calls == 3

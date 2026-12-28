@@ -248,6 +248,15 @@ class ScheduledTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
 
+class AppSetting(Base):
+    """A limit an admin changed in the app (src/api/limits.py); overrides the env/default value."""
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
 class Trace(Base):
     """One chat turn, step by step, for the admin traces dashboard (src/tracing.py). Kept 14 days."""
     __tablename__ = "traces"

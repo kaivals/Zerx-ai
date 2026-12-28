@@ -313,7 +313,8 @@ async def stream_message(
             # Held for the whole reply, so parallel tabs/devices share the user's concurrency limit.
             async with fair_use.slot(current_user.id):
                 scratch: list[dict] = []  # the agent's tool calls and results this turn
-                for step in range(agent.MAX_TOOL_CALLS + 1):
+                limit = agent.max_calls()
+                for step in range(limit + 1):
                     stream = await route_and_complete(
                         conversation_messages=history,
                         new_user_message=model_message,
@@ -323,7 +324,7 @@ async def stream_message(
                         stream=True,
                         own_keys=own_keys,
                         system_extra=memory.system_block(mems) + tasks.system_block(body.timezone)
-                        + image_gen.system_block() + mail + agent.instructions(available, agent.MAX_TOOL_CALLS - step),
+                        + image_gen.system_block() + mail + agent.instructions(available, limit - step),
                         trace=trace,
                         scratch=scratch,
                         step=step,
@@ -341,7 +342,7 @@ async def stream_message(
                         said.append(tail)
                         full_content.append(tail)
                         yield f"data: {json.dumps({'type': 'delta', 'content': tail})}\n\n"
-                    if len(mf.tools) == asked or step == agent.MAX_TOOL_CALLS or not available:
+                    if len(mf.tools) == asked or step == limit or not available:
                         break  # the final answer
                     raw = mf.tools[asked]
                     name, arg = agent.parse(raw)
