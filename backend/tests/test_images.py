@@ -91,3 +91,34 @@ async def test_images_deleted_after_keep_hours(client, gw, monkeypatch):
         await db.commit()
     await stream(client, h, msg="draw a dog")  # making a new image clears expired ones
     assert (await client.get(f"/api/images/{old}")).status_code == 404
+
+
+async def test_image_upload_without_r2_reaches_model_and_expires(client, gw, monkeypatch):
+    from datetime import datetime, timedelta
+    from sqlalchemy import update
+    from src.models.db import AsyncSessionLocal, GeneratedImage
+    from src.storage.r2_storage import r2_storage
+    setup, fakes = gw
+    setup(eligible=[entry("p2::sees", "p2", caps=("general", "vision"))])
+    monkeypatch.setattr(r2_storage, "_enabled", False)
+    h = await _new_user(client)
+    async with AsyncSessionLocal() as db:
+        made_before = await images._made_today(db, None)
+    assert (await upload(client, h, name="a.pdf", data=b"%PDF", ctype="application/pdf")).status_code == 503
+    assert (await upload(client, h, name="x.png", data=b"not an image", ctype="image/png")).status_code == 400
+    r = await upload(client, h, name="shot.jpg", data=JPEG, ctype="image/jpeg")
+    assert r.status_code == 200, r.text
+    att = r.json()["attachment"]
+    assert att["content_type"] == "image/webp" and att["size_bytes"] < len(JPEG)
+    assert (await client.get(f"/api/files/{att['id']}/url", headers=h)).json()["url"].startswith("/api/images/")
+    await client.post("/api/chat/stream", headers=h, json={"message": "what is this?", "attachment_ids": [att["id"]]})
+    assert fakes["p2"].calls[-1].messages[-1].images[0].startswith("data:image/webp;base64,")
+    # uploads don't use up the daily image-creation allowance
+    async with AsyncSessionLocal() as db:
+        assert await images._made_today(db, None) == made_before
+        await db.execute(update(GeneratedImage).values(created_at=datetime.utcnow() - timedelta(hours=25)))
+        await db.commit()
+    await upload(client, h, name="new.jpg", data=JPEG, ctype="image/jpeg")  # clears expired ones
+    assert (await client.get(f"/api/files/download/{att['id']}", headers=h)).status_code == 404
+    other = await _new_user(client)
+    assert (await client.delete(f"/api/files/{att['id']}", headers=other)).status_code == 404

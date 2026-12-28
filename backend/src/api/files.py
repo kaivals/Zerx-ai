@@ -16,6 +16,9 @@ from src.models.db import get_db, User, Attachment, Conversation
 from src.auth.dependencies import get_current_user
 from src.config.settings import settings
 from src.storage.r2_storage import r2_storage, MAX_FILE_SIZE
+from src.api import images as temp_images
+
+DB = "db:"  # r2_key prefix: an image upload kept for 24 hours in Postgres because R2 isn't configured
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/files", tags=["files"])
@@ -29,19 +32,31 @@ IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 MAX_VISION_BYTES = 5 * 1024 * 1024
 
 
-async def image_urls(user_id: int, rows: list) -> list[str]:
+async def _read(db: AsyncSession, a: Attachment, user_id: int) -> tuple[bytes, str]:
+    """The attachment's bytes and type, from Postgres or R2. ValueError if gone, RuntimeError if storage fails."""
+    if a.r2_key.startswith(DB):
+        img = await temp_images.read(db, a.r2_key[len(DB):])
+        if not img:
+            raise ValueError("expired")
+        return img.data, img.content_type
+    if not r2_storage.enabled:
+        raise RuntimeError("R2 storage is not configured")
+    return await r2_storage.download_file(a.r2_key, user_id)
+
+
+async def image_urls(db: AsyncSession, user_id: int, rows: list) -> list[str]:
     """data: URLs for the image attachments among rows (skips ones too large or unreadable)."""
     import base64
     urls = []
     for a in rows:
-        if a.content_type not in IMAGE_TYPES or a.size_bytes > MAX_VISION_BYTES or not r2_storage.enabled:
+        if a.content_type not in IMAGE_TYPES or a.size_bytes > MAX_VISION_BYTES:
             continue
         try:
-            data, _ = await r2_storage.download_file(a.r2_key, user_id)
+            data, ctype = await _read(db, a, user_id)
         except Exception as e:
             logger.error("Could not read image %s: %s", a.id, e)
             continue
-        urls.append(f"data:{a.content_type};base64,{base64.b64encode(data).decode()}")
+        urls.append(f"data:{ctype};base64,{base64.b64encode(data).decode()}")
     return urls
 
 
@@ -117,7 +132,6 @@ async def upload_file(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_r2()
     if conversation_id is not None:
         await _check_conversation(db, conversation_id, current_user.id)
 
@@ -128,6 +142,23 @@ async def upload_file(
         content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
 
     file_data = await file.read(MAX_FILE_SIZE + 1)  # never buffer more than the limit
+    if not r2_storage.enabled:
+        if content_type not in IMAGE_TYPES:
+            _require_r2()
+        if len(file_data) > MAX_FILE_SIZE:
+            raise HTTPException(status_code=400, detail="File too large")
+        try:
+            img = await temp_images.store_upload(db, current_user.id, file_data)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="That image couldn't be read")
+        except RuntimeError:
+            raise HTTPException(status_code=507, detail="Image storage is full on this server. Please try again later.")
+        attachment = Attachment(user_id=current_user.id, conversation_id=conversation_id, filename=filename,
+                                content_type=img.content_type, size_bytes=img.size_bytes, r2_key=DB + img.token)
+        db.add(attachment)
+        await db.commit()
+        await db.refresh(attachment)
+        return UploadResponse(attachment=_out(attachment), download_url=f"/api/images/{img.token}")
     await _check_storage_quota(db, current_user.id, len(file_data))
     try:
         r2_key, size_bytes = await r2_storage.upload_file(
@@ -174,8 +205,10 @@ async def presigned_url(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_r2()
     a = await _owned_attachment(db, attachment_id, current_user.id)
+    if a.r2_key.startswith(DB):
+        return {"url": f"/api/images/{a.r2_key[len(DB):]}", "expires_in": 3600}
+    _require_r2()
     return {"url": await r2_storage.generate_presigned_url(a.r2_key, current_user.id), "expires_in": 3600}
 
 
@@ -185,10 +218,9 @@ async def download_file(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_r2()
     a = await _owned_attachment(db, attachment_id, current_user.id)
     try:
-        data, content_type = await r2_storage.download_file(a.r2_key, current_user.id)
+        data, content_type = await _read(db, a, current_user.id)
     except ValueError:
         raise HTTPException(status_code=404, detail="File not found in storage")
     except RuntimeError as e:
@@ -207,10 +239,16 @@ async def delete_file(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Soft delete in DB, hard delete in R2."""
-    _require_r2()
+    """Soft delete in DB, hard delete in R2 (or of the temporary image row)."""
     a = await _owned_attachment(db, attachment_id, current_user.id)
     a.is_deleted = True
+    if a.r2_key.startswith(DB):
+        img = await temp_images.read(db, a.r2_key[len(DB):])
+        if img:
+            await db.delete(img)
+        await db.commit()
+        return {"detail": "File deleted"}
+    _require_r2()
     await db.commit()
     try:
         await r2_storage.delete_file(a.r2_key, current_user.id)
@@ -250,7 +288,7 @@ async def attachment_context(db: AsyncSession, user_id: int, conversation_id: in
         Attachment.user_id == user_id,
         Attachment.is_deleted == False,  # noqa: E712
     ).order_by(Attachment.id))).scalars().all()
-    if not rows or not r2_storage.enabled:
+    if not rows:
         return ""
 
     # ponytail: re-reads files from R2 every turn; cache extracted text if R2 reads get costly
@@ -265,7 +303,7 @@ async def attachment_context(db: AsyncSession, user_id: int, conversation_id: in
                          f"[binary file — content not available to the model yet]</file>")
             continue
         try:
-            data, _ = await r2_storage.download_file(a.r2_key, user_id)
+            data, _ = await _read(db, a, user_id)
         except Exception as e:
             logger.error("Could not read attachment %s: %s", a.id, e)
             parts.append(f'<file name="{a.filename}">[could not be read]</file>')

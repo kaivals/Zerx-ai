@@ -226,6 +226,7 @@ class GeneratedImage(Base):
     content_type: Mapped[str] = mapped_column(String(50), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    uploaded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())  # a user's upload (no R2)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
 
 

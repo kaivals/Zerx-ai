@@ -103,7 +103,7 @@ async def _model_input(db: AsyncSession, user_id: int, conv_id: int,
     ponytail: later turns see only the image's name; resend history images if follow-ups need them."""
     new = await link_attachments(db, user_id, conv_id, body.attachment_ids)
     await db.flush()
-    images = await image_urls(user_id, new)
+    images = await image_urls(db, user_id, new)
     context = await attachment_context(db, user_id, conv_id)
     kinds = [{"type": "image"}] * bool(images) + [{"type": "file"}] * any(
         a.content_type not in {"image/png", "image/jpeg", "image/gif", "image/webp"} for a in new)

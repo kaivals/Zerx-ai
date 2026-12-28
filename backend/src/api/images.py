@@ -48,7 +48,8 @@ async def delete_expired(db: AsyncSession) -> None:
 
 async def _made_today(db: AsyncSession, user_id: int | None) -> int:
     start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
-    q = select(func.count()).select_from(GeneratedImage).where(GeneratedImage.created_at >= start)
+    q = select(func.count()).select_from(GeneratedImage).where(GeneratedImage.created_at >= start,
+                                                               GeneratedImage.uploaded == False)  # noqa: E712
     if user_id is not None:
         q = q.where(GeneratedImage.user_id == user_id)
     return (await db.execute(q)).scalar_one()
@@ -70,13 +71,34 @@ async def _generate(prompt: str) -> bytes:
     return base64.b64decode(r.json()["result"]["image"])
 
 
-def _shrink(data: bytes) -> bytes:
+def _shrink(data: bytes, size: int = 768) -> bytes:
     """FLUX returns ~600 KB JPEGs; 768px WebP is ~40 KB, so Neon's free storage holds thousands."""
     im = Image.open(io.BytesIO(data))
-    im.thumbnail((768, 768))
+    im.thumbnail((size, size))
     out = io.BytesIO()
     im.convert("RGB").save(out, "WEBP", quality=80)
     return out.getvalue()
+
+
+async def store_upload(db: AsyncSession, user_id: int, data: bytes) -> GeneratedImage:
+    """Keep a user's uploaded image for 24 hours in Postgres (used when R2 isn't configured). Caller commits.
+    Raises ValueError if it isn't a readable image, RuntimeError if storage is full."""
+    await delete_expired(db)
+    if await _stored_mb(db) >= settings.zerx_image_storage_mb:
+        raise RuntimeError("storage full")
+    try:
+        small = _shrink(data, 1024)  # big enough for vision models to read text in screenshots
+    except Exception:
+        raise ValueError("not a readable image")
+    img = GeneratedImage(user_id=user_id, token=secrets.token_urlsafe(24), content_type="image/webp",
+                         size_bytes=len(small), data=small, uploaded=True)
+    db.add(img)
+    await db.flush()
+    return img
+
+
+async def read(db: AsyncSession, token: str) -> GeneratedImage | None:
+    return (await db.execute(select(GeneratedImage).where(GeneratedImage.token == token))).scalar_one_or_none()
 
 
 async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: str) -> str:
@@ -105,7 +127,7 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
 
 @router.get("/{token}")
 async def get_image(token: str, db: AsyncSession = Depends(get_db)):
-    img = (await db.execute(select(GeneratedImage).where(GeneratedImage.token == token))).scalar_one_or_none()
+    img = await read(db, token)
     if not img:
         raise HTTPException(404, "This image has expired")
     return Response(img.data, media_type=img.content_type,
