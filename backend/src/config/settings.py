@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     zerx_provider_refresh_seconds: int = 300          # discovery + health check interval
     zerx_google_client_id: str = ""                   # Sign in with Google (off when empty)
     zerx_google_client_secret: str = ""
+    zerx_tavily_api_key: str = ""                     # web search for live data (off when empty)
+    zerx_search_user_per_day: int = 10                # Tavily free plan: 1,000 searches a month in all
+    zerx_search_platform_per_day: int = 30            # 30 a day ≈ 900 a month: stays inside the free plan
     zerx_public_url: str = ""                         # the app's public origin; defaults to the first CORS origin
     zerx_user_max_images_per_day: int = 3          # Cloudflare Workers AI free allowance is shared by everyone
     zerx_admin_max_images_per_day: int = 20        # admins test image creation; the platform caps still apply

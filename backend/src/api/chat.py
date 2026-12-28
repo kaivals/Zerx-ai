@@ -18,7 +18,7 @@ from src.models.db import get_db, User, Conversation, Message
 from src.auth.dependencies import get_current_user
 from src.api.files import link_attachments, attachment_context, image_urls
 from src.api.connections import personal_keys
-from src.api import gmail, images as image_gen, memory, tasks
+from src.api import gmail, images as image_gen, memory, tasks, web_search
 from src.quota import fair_use
 from src.tracing import Trace
 from src.router.model_router import (
@@ -127,6 +127,7 @@ async def _prepare(db: AsyncSession, user_id: int, conv_id: int, body: SendMessa
         n = mail.count("\n- From:")
         trace.add("Read Gmail", started, kind="tool", ok="Couldn't" not in mail and "expired" not in mail,
                   detail=f"{n} email(s) fetched" if "Their latest emails" in mail else "connected; message isn't about email")
+    mail += await web_search.context(db, user_id, body.message, trace)
     return model_message, attachments, images, mems, mail
 
 

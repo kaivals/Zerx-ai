@@ -27,6 +27,8 @@ services:
         sync: false
       - key: ZERX_GOOGLE_CLIENT_SECRET
         sync: false
+      - key: ZERX_TAVILY_API_KEY             # optional: web search for live data (tavily.com, free 1,000/month)
+        sync: false
       - key: ZERX_ALLOW_REGISTRATION
         value: "true"
       # Every 15 min instead of 5: lets Neon's compute scale to zero between cycles,
