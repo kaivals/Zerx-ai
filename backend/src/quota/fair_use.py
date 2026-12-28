@@ -69,6 +69,27 @@ async def _totals(db: AsyncSession, since: datetime, user_id: int | None = None)
     return n, tin, tout
 
 
+# Workers AI price of the routed chat model (Gemma 4 26B A4B) and of one FLUX schnell image, in neurons.
+# ponytail: fixed rates for one model; read them per model if more Workers AI models are allowed
+NEURONS_PER_INPUT_TOKEN, NEURONS_PER_OUTPUT_TOKEN, NEURONS_PER_IMAGE = 9091 / 1e6, 27273 / 1e6, 40
+
+
+async def workers_ai_neurons_today(db: AsyncSession) -> float:
+    from src.models.db import GeneratedImage
+    since = _day_start(_now())
+    tin, tout = (await db.execute(
+        select(func.coalesce(func.sum(UsageRecord.input_tokens), 0), func.coalesce(func.sum(UsageRecord.output_tokens), 0))
+        .where(UsageRecord.created_at >= since, UsageRecord.provider == "workersai"))).one()
+    images = (await db.execute(select(func.count()).select_from(GeneratedImage).where(
+        GeneratedImage.created_at >= since, GeneratedImage.uploaded == False))).scalar_one()  # noqa: E712
+    return tin * NEURONS_PER_INPUT_TOKEN + tout * NEURONS_PER_OUTPUT_TOKEN + images * NEURONS_PER_IMAGE
+
+
+async def workers_ai_budget_left(db: AsyncSession) -> bool:
+    cap = settings.zerx_workers_ai_neurons_per_day
+    return not cap or await workers_ai_neurons_today(db) < cap
+
+
 async def check(db: AsyncSession, user_id: int, hint: bool = True) -> None:
     """Raise LimitError if this user (or the platform) may not start another request now."""
     s, now = settings, _now()
@@ -95,6 +116,9 @@ async def check(db: AsyncSession, user_id: int, hint: bool = True) -> None:
         if n_all >= s.zerx_platform_max_requests_per_day:
             raise LimitError("ZERX has reached its shared free AI capacity for today. "
                              f"It resets at 00:00 UTC ({_wait_text(to_midnight)}).{more}", to_midnight, user_level=False)
+    if not await workers_ai_budget_left(db):
+        raise LimitError("ZERX has used today's free AI allowance. "
+                         f"It resets at 00:00 UTC ({_wait_text(to_midnight)}).{more}", to_midnight, user_level=False)
 
 
 async def usage(db: AsyncSession, user_id: int) -> dict:

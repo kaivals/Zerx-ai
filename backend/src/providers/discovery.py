@@ -20,8 +20,9 @@ logger = logging.getLogger(__name__)
 
 
 def _allowed(provider: str, found: list) -> list:
-    if provider == "ollama" and settings.zerx_ollama_models.strip():
-        allow = {m.strip() for m in settings.zerx_ollama_models.split(",") if m.strip()}
+    only = {"ollama": settings.zerx_ollama_models, "workersai": settings.zerx_workers_ai_models}.get(provider, "")
+    if only.strip():
+        allow = {m.strip() for m in only.split(",") if m.strip()}
         return [d for d in found if d.model_id in allow or d.model_id.removesuffix(":latest") in allow]
     return found
 

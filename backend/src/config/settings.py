@@ -26,14 +26,19 @@ class Settings(BaseSettings):
     # Self-hosted Ollama (e.g. http://localhost:11434) — empty disables it
     zerx_ollama_base_url: str = ""
     zerx_ollama_models: str = ""  # comma-separated allowlist; empty = every chat-capable local model
+    # Workers AI chat models ZERX may route to (comma-separated); others Cloudflare lists are ignored
+    zerx_workers_ai_models: str = "@cf/google/gemma-4-26b-a4b-it"
+    # Hard ceiling on ZERX's Workers AI use per UTC day (chat + images). The account's free plan has 10,000,
+    # shared with every other project on it: the rest is left for them.
+    zerx_workers_ai_neurons_per_day: int = 6000
 
     # Provider infrastructure
     zerx_provider_refresh_seconds: int = 300          # discovery + health check interval
     zerx_google_client_id: str = ""                   # Sign in with Google (off when empty)
     zerx_google_client_secret: str = ""
     zerx_public_url: str = ""                         # the app's public origin; defaults to the first CORS origin
-    zerx_user_max_images_per_day: int = 5          # Cloudflare Workers AI free allowance is shared by everyone
-    zerx_platform_max_images_per_day: int = 100    # ~60 neurons each; the free plan gives 10,000 neurons/day
+    zerx_user_max_images_per_day: int = 3          # Cloudflare Workers AI free allowance is shared by everyone
+    zerx_platform_max_images_per_day: int = 50     # ~40 neurons each (FLUX schnell, 4 steps)
     zerx_image_storage_mb: int = 150               # images live in Postgres; Neon Free has 0.5 GB in all
     zerx_image_keep_hours: int = 24                # created images are temporary: deleted after this
     zerx_task_check_seconds: int = 900  # longest the task loop sleeps; it also wakes when a task is due
@@ -52,14 +57,14 @@ class Settings(BaseSettings):
     # Per-user daily limits
     # Fair-use limits (every user gets these automatically; 0 disables a limit).
     # Counted from usage_records in the database, so restarts and extra sessions can't reset them.
-    zerx_user_max_requests_per_day: int = 30
-    zerx_user_max_requests_per_month: int = 500
-    zerx_user_max_input_tokens_per_day: int = 200000
-    zerx_user_max_output_tokens_per_day: int = 60000
-    zerx_user_max_input_tokens_per_request: int = 16000   # older history is trimmed to fit
-    zerx_user_max_output_tokens_per_request: int = 2048
+    zerx_user_max_requests_per_day: int = 20
+    zerx_user_max_requests_per_month: int = 400
+    zerx_user_max_input_tokens_per_day: int = 60000
+    zerx_user_max_output_tokens_per_day: int = 15000
+    zerx_user_max_input_tokens_per_request: int = 4000    # each user's context window: older history is trimmed to fit
+    zerx_user_max_output_tokens_per_request: int = 1024
     zerx_user_max_concurrent_requests: int = 2
-    zerx_platform_max_requests_per_day: int = 1000         # all users together, across providers
+    zerx_platform_max_requests_per_day: int = 300          # all users together, across providers
 
     # Cloudflare R2 Storage (optional — if not set, file uploads disabled)
     zerx_r2_account_id: str = ""

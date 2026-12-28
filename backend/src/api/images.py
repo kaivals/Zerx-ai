@@ -107,7 +107,8 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
         return "\n\n_(Image creation isn't set up on this server yet.)_"
     if await _made_today(db, user_id) >= settings.zerx_user_max_images_per_day:
         return f"\n\n_(You've reached today's limit of {settings.zerx_user_max_images_per_day} images. It resets at 00:00 UTC.)_"
-    if await _made_today(db, None) >= settings.zerx_platform_max_images_per_day:
+    from src.quota.fair_use import workers_ai_budget_left
+    if await _made_today(db, None) >= settings.zerx_platform_max_images_per_day or not await workers_ai_budget_left(db):
         return "\n\n_(ZERX has used up today's free image allowance. Try again after 00:00 UTC.)_"
     await delete_expired(db)
     if await _stored_mb(db) >= settings.zerx_image_storage_mb:

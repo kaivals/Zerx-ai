@@ -29,3 +29,37 @@ async def test_discovery_activates_listed_and_retires_missing(fresh_registry):
     apply_discovery("workersai", found, auto_add=True)
     assert get_model("workersai::@cf/google/gemma-4-26b-a4b-it").is_eligible_for_routing
     assert not get_model("workersai::@cf/zai-org/glm-4.7-flash").is_eligible_for_routing  # not listed → retired
+
+
+def test_only_allowed_workers_ai_models_are_routed(monkeypatch):
+    from src.config.settings import settings
+    from src.providers.base import DiscoveredModel
+    from src.providers.discovery import _allowed
+    monkeypatch.setattr(settings, "zerx_workers_ai_models", "@cf/google/gemma-4-26b-a4b-it")
+    found = [DiscoveredModel("@cf/google/gemma-4-26b-a4b-it", "g"), DiscoveredModel("@cf/qwen/qwen3.8-27b", "q")]
+    assert [d.model_id for d in _allowed("workersai", found)] == ["@cf/google/gemma-4-26b-a4b-it"]
+
+
+async def test_neuron_ceiling_blocks_shared_use(monkeypatch):
+    from src.config.settings import settings
+    from src.models.db import AsyncSessionLocal, UsageRecord, User
+    from src.quota import fair_use
+    monkeypatch.setattr(settings, "zerx_workers_ai_neurons_per_day", 100)
+    async with AsyncSessionLocal() as db:
+        u = User(email="neurons@example.com", hashed_password="x")
+        db.add(u)
+        await db.flush()
+        assert await fair_use.workers_ai_budget_left(db)
+        # 2,000 in + 3,000 out on Gemma ≈ 18 + 82 = 100 neurons: the ceiling is reached
+        db.add(UsageRecord(user_id=u.id, request_id="neurons-1", model_id="@cf/google/gemma-4-26b-a4b-it",
+                           provider="workersai", input_tokens=2000, output_tokens=3000))
+        await db.flush()
+        assert not await fair_use.workers_ai_budget_left(db)
+        monkeypatch.setattr(settings, "zerx_user_max_input_tokens_per_day", 0)
+        monkeypatch.setattr(settings, "zerx_user_max_output_tokens_per_day", 0)
+        try:
+            await fair_use.check(db, u.id)
+            raise AssertionError("expected LimitError")
+        except fair_use.LimitError as e:
+            assert not e.user_level and "allowance" in e.detail
+        await db.rollback()
