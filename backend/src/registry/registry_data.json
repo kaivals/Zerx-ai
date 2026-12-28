@@ -10,13 +10,16 @@
       "status": "pending_verification",
       "free_status": "RECURRING_FREE_TIER",
       "capabilities": [
+        "coding",
         "general",
-        "coding"
+        "tool_calling",
+        "vision"
       ],
-      "context_window": 32768,
+      "context_window": 256000,
       "max_output_tokens": 4096,
       "modalities": [
-        "text"
+        "text",
+        "image"
       ],
       "routing_weight": 1.0,
       "priority": 1,

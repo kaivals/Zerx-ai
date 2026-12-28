@@ -209,6 +209,8 @@ class GroqAdapter(OpenAICompatAdapter):
 class WorkersAIAdapter(OpenAICompatAdapter):
     """Cloudflare Workers AI: open models on the platform owner's free 10,000 neurons/day (shared with images)."""
     name = "workersai"
+    # From each model's Cloudflare page, in case model search doesn't publish these as properties.
+    KNOWN_CAPS = {"@cf/google/gemma-4-26b-a4b-it": ["tool_calling", "vision"]}
 
     def __init__(self, account_id: str, api_token: str):
         self._root = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai"
@@ -227,11 +229,16 @@ class WorkersAIAdapter(OpenAICompatAdapter):
                 ctx = int(props.get("context_window") or 0) or None
             except (TypeError, ValueError):
                 ctx = None
-            caps = ["tool_calling"] if str(props.get("function_calling")).lower() == "true" else []
+            caps = {c for c, k in (("tool_calling", "function_calling"), ("vision", "vision"))
+                    if str(props.get(k)).lower() == "true"} | set(self.KNOWN_CAPS.get(name, []))
             # Free within the daily allowance; past it Cloudflare refuses (free plan), so it never bills by surprise.
             out.append(DiscoveredModel(model_id=name, display_name=name, context_window=ctx,
-                                       capabilities=caps, is_free=True))
+                                       capabilities=sorted(caps), is_free=True))
         return out
+
+    def _body(self, request: NormalizedRequest, stream: bool) -> dict:
+        # Gemma/Qwen think before answering by default: slower, and the hidden tokens use the free allowance.
+        return {**super()._body(request, stream), "chat_template_kwargs": {"enable_thinking": False}}
 
 
 class OllamaAdapter(OpenAICompatAdapter):

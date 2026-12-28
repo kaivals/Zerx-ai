@@ -25,6 +25,7 @@ async def test_discovery_activates_listed_and_retires_missing(fresh_registry):
     ]).list_models()
     assert [d.model_id for d in found] == ["@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3.8-27b"]
     assert found[0].context_window == 32000 and found[1].capabilities == ["tool_calling"]
+    assert found[0].capabilities == ["tool_calling", "vision"]  # Gemma reads images even when search omits it
 
     apply_discovery("workersai", found, auto_add=True)
     assert get_model("workersai::@cf/google/gemma-4-26b-a4b-it").is_eligible_for_routing
@@ -63,3 +64,13 @@ async def test_neuron_ceiling_blocks_shared_use(monkeypatch):
         except fair_use.LimitError as e:
             assert not e.user_level and "allowance" in e.detail
         await db.rollback()
+
+
+def test_thinking_off_and_images_sent():
+    from src.providers.base import NormalizedMessage, NormalizedRequest
+    req = NormalizedRequest(messages=[NormalizedMessage("user", "what is this?", images=["data:image/png;base64,iVBO"])],
+                            model_id="@cf/google/gemma-4-26b-a4b-it", max_output_tokens=1024, temperature=0.7,
+                            stream=True, request_id="r", user_id=1)
+    b = WorkersAIAdapter("acct", "tok")._body(req, stream=True)
+    assert b["chat_template_kwargs"] == {"enable_thinking": False}
+    assert b["messages"][0]["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBO"}}
