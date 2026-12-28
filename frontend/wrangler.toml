@@ -1,0 +1,7 @@
+# Cloudflare Pages (direct upload): `npm run build && npx wrangler pages deploy`
+name = "zerx-ai"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[vars]
+BACKEND_ORIGIN = "https://zerx-backend-pz2u.onrender.com"
