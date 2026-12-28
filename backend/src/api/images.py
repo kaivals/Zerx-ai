@@ -23,13 +23,19 @@ from src.models.db import GeneratedImage, get_db
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/images", tags=["images"])
 
-MODEL = "@cf/black-forest-labs/flux-1-schnell"
+MODEL = "@cf/black-forest-labs/flux-1-schnell"          # from a description only (~40 neurons)
+REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"     # sees the user's attached picture (~110 neurons)
+REF = "REF:"  # the chat model starts the description with this to build on the attached picture
 
 INSTRUCTIONS = """
 
 Images: you can create pictures (they are kept for 24 hours, then deleted; tell the user to download ones they want to keep). When the user asks you to draw, make or generate an image, reply in one short
 line and end with: [[image: <a detailed English description of the picture>]]
-One image per reply. You cannot create videos or edit an existing image; say so if asked."""
+If the picture should be based on an image the user attached in this chat (same subject, new background, new style),
+start the description with REF: and describe what to keep and what to change, e.g.
+[[image: REF: keep the logo exactly as it is, replace the background with a soft glowing purple and blue 3D landscape]]
+The result is a new picture made from theirs, not an edit of the file: small text and logos may come out slightly different.
+One image per reply. You cannot create videos; say so if asked."""
 
 
 def enabled() -> bool:
@@ -69,6 +75,41 @@ async def _generate(prompt: str) -> bytes:
         logger.warning("Image generation failed: %s %s", r.status_code, r.text[:200])
         raise RuntimeError(r.status_code)
     return base64.b64decode(r.json()["result"]["image"])
+
+
+async def _generate_from(prompt: str, reference: bytes) -> bytes:
+    """FLUX.2 klein with the user's picture as reference image 0 (multipart, per Cloudflare's FLUX.2 docs)."""
+    im = Image.open(io.BytesIO(reference))
+    im.thumbnail((512, 512))  # FLUX.2 wants reference images under 512x512; smaller is also cheaper
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, "PNG")
+    url = (f"https://api.cloudflare.com/client/v4/accounts/{settings.zerx_cloudflare_account_id}"
+           f"/ai/run/{REF_MODEL}")
+    async with httpx.AsyncClient(timeout=90) as client:
+        r = await client.post(url, headers={"Authorization": f"Bearer {settings.zerx_cloudflare_api_token}"},
+                              data={"prompt": prompt[:2048], "width": "768", "height": "768"},
+                              files={"input_image_0": ("reference.png", buf.getvalue(), "image/png")})
+    if r.status_code != 200:
+        logger.warning("Reference image generation failed: %s %s", r.status_code, r.text[:300])
+        raise RuntimeError(r.status_code)
+    body = r.json()
+    return base64.b64decode((body.get("result") or body)["image"])
+
+
+async def _latest_upload(db: AsyncSession, user_id: int, conversation_id: int) -> bytes | None:
+    from src.api.files import IMAGE_TYPES, _read
+    from src.models.db import Attachment
+    a = (await db.execute(select(Attachment).where(
+        Attachment.conversation_id == conversation_id, Attachment.user_id == user_id,
+        Attachment.is_deleted == False, Attachment.content_type.in_(IMAGE_TYPES),  # noqa: E712
+    ).order_by(Attachment.id.desc()).limit(1))).scalar_one_or_none()
+    if not a:
+        return None
+    try:
+        return (await _read(db, a, user_id))[0]
+    except Exception as e:
+        logger.warning("Could not read reference image %s: %s", a.id, e)
+        return None
 
 
 def _shrink(data: bytes, size: int = 768) -> bytes:
@@ -113,8 +154,24 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
     await delete_expired(db)
     if await _stored_mb(db) >= settings.zerx_image_storage_mb:
         return "\n\n_(ZERX's image storage is full, so it can't create new images right now.)_"
+    note = ""
+    reference = None
+    if prompt.lstrip().upper().startswith(REF):
+        prompt = prompt.lstrip()[len(REF):].strip()
+        reference = await _latest_upload(db, user_id, conversation_id)
+        if reference is None:
+            note = "\n\n_(I couldn't find your picture in this chat, so this one is drawn from the description.)_"
     try:
-        data = _shrink(await _generate(prompt))
+        if reference is not None:
+            try:
+                raw = await _generate_from(prompt, reference)
+            except Exception as e:
+                logger.warning("Reference image for user %s failed, drawing from text: %r", user_id, e)
+                note = "\n\n_(I couldn't use your picture this time, so this one is drawn from the description.)_"
+                raw = await _generate(prompt)
+        else:
+            raw = await _generate(prompt)
+        data = _shrink(raw)
     except Exception as e:
         logger.warning("Image for user %s failed: %r", user_id, e)
         return "\n\n_(I couldn't create the image this time. Please try again in a minute.)_"
@@ -123,7 +180,7 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
     db.add(img)
     await db.flush()
     alt = " ".join(prompt.replace("[", "(").replace("]", ")").split())[:120]
-    return f"\n\n![{alt}](/api/images/{img.token})"
+    return f"\n\n![{alt}](/api/images/{img.token}){note}"
 
 
 @router.get("/{token}")

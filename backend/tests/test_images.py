@@ -122,3 +122,48 @@ async def test_image_upload_without_r2_reaches_model_and_expires(client, gw, mon
     assert (await client.get(f"/api/files/download/{att['id']}", headers=h)).status_code == 404
     other = await _new_user(client)
     assert (await client.delete(f"/api/files/{att['id']}", headers=other)).status_code == 404
+
+
+async def test_image_from_attached_picture(client, gw, monkeypatch):
+    """REF: builds on the user's attached picture with FLUX.2 klein; falls back to text if that fails."""
+    setup, fakes = gw
+    setup(eligible=[entry("p2::sees", "p2", caps=("general", "vision"))])
+    monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
+    monkeypatch.setattr(settings, "zerx_cloudflare_api_token", "tok")
+    calls = []
+
+    async def fake_from(prompt, reference):
+        calls.append(("ref", prompt, reference))
+        if len(calls) > 1:
+            raise RuntimeError(500)
+        return JPEG
+
+    async def fake_text(prompt):
+        calls.append(("text", prompt))
+        return JPEG
+    monkeypatch.setattr(images, "_generate_from", fake_from)
+    monkeypatch.setattr(images, "_generate", fake_text)
+    h = await _new_user(client)
+    att = (await upload(client, h, name="logo.jpg", data=JPEG, ctype="image/jpeg")).json()["attachment"]
+    fakes["p2"].outcomes = ["Done[[image: REF: keep the logo, new purple background]]"] * 2
+    r = await client.post("/api/chat/stream", headers=h, json={"message": "new background", "attachment_ids": [att["id"]]})
+    assert calls == [("ref", "keep the logo, new purple background", JPEG)] and "/api/images/" in r.text
+    conv = int(r.text.split('"conversation_id": ')[1].split(",")[0].split("}")[0])
+    r = await client.post("/api/chat/stream", headers=h, json={"message": "again", "conversation_id": conv})
+    assert calls[-1] == ("text", "keep the logo, new purple background")  # later turn still finds the picture; fallback
+    assert "couldn't use your picture" in r.text
+
+
+async def test_reference_request_shape(monkeypatch):
+    import httpx
+    seen = {}
+
+    def handler(req: httpx.Request):
+        seen["url"], seen["body"] = str(req.url), req.content
+        return httpx.Response(200, json={"result": {"image": "aGk="}})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(images.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
+    assert await images._generate_from("new bg", JPEG) == b"hi"
+    assert seen["url"].endswith("/accounts/acct/ai/run/@cf/black-forest-labs/flux-2-klein-4b")
+    assert b'name="input_image_0"' in seen["body"] and b'name="prompt"' in seen["body"]

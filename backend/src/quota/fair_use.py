@@ -71,7 +71,8 @@ async def _totals(db: AsyncSession, since: datetime, user_id: int | None = None)
 
 # Workers AI price of the routed chat model (Gemma 4 26B A4B) and of one FLUX schnell image, in neurons.
 # ponytail: fixed rates for one model; read them per model if more Workers AI models are allowed
-NEURONS_PER_INPUT_TOKEN, NEURONS_PER_OUTPUT_TOKEN, NEURONS_PER_IMAGE = 9091 / 1e6, 27273 / 1e6, 40
+# ponytail: every image counted at the FLUX.2 klein price (~110) though FLUX schnell ones cost ~40: safe side
+NEURONS_PER_INPUT_TOKEN, NEURONS_PER_OUTPUT_TOKEN, NEURONS_PER_IMAGE = 9091 / 1e6, 27273 / 1e6, 110
 
 
 async def workers_ai_neurons_today(db: AsyncSession) -> float:

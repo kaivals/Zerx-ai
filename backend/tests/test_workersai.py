@@ -45,8 +45,9 @@ async def test_neuron_ceiling_blocks_shared_use(monkeypatch):
     from src.config.settings import settings
     from src.models.db import AsyncSessionLocal, UsageRecord, User
     from src.quota import fair_use
-    monkeypatch.setattr(settings, "zerx_workers_ai_neurons_per_day", 100)
     async with AsyncSessionLocal() as db:
+        base = await fair_use.workers_ai_neurons_today(db)  # other tests' usage today
+        monkeypatch.setattr(settings, "zerx_workers_ai_neurons_per_day", int(base) + 100)
         u = User(email="neurons@example.com", hashed_password="x")
         db.add(u)
         await db.flush()
