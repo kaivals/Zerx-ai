@@ -6,6 +6,11 @@
   margin: 0 auto;
 }
 .wrapper.user { justify-content: flex-end; }
+.wrapper.assistant { gap: 0.6rem; align-items: flex-start; }
+.avatar {
+  width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; margin-top: 2px;
+  box-shadow: 0 2px 8px rgba(107, 77, 255, 0.25);
+}
 
 .bubble { min-width: 0; max-width: 88%; }
 .assistant .bubble {
@@ -114,9 +119,16 @@
   color: var(--text-secondary);
 }
 
-.image { display: block; max-width: min(100%, 512px); border-radius: 12px; margin-top: 0.5rem; }
+.imageWrap { display: block; margin-top: 0.6rem; max-width: min(100%, 420px); }
+.image { display: block; width: 100%; height: auto; border-radius: 16px; }
+.download {
+  display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.45rem;
+  padding: 0.35rem 0.8rem; border-radius: 999px; font-size: 0.82rem; font-weight: 500;
+  background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border); text-decoration: none;
+}
+.download:hover { background: var(--bg-hover); color: var(--text-primary); }
 .imageLoading {
-  display: block; width: min(100%, 512px); aspect-ratio: 1; border-radius: 12px; margin-top: 0.5rem;
+  display: block; width: min(100%, 420px); aspect-ratio: 1; border-radius: 16px; margin-top: 0.6rem;
   background: linear-gradient(90deg, var(--bg-tertiary), var(--bg-hover), var(--bg-tertiary)); background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }

@@ -136,11 +136,14 @@ async def usage(db: AsyncSession, user_id: int) -> dict:
     s, now = settings, _now()
     n_day, in_day, out_day = await _totals(db, _day_start(now), user_id)
     n_month, _, _ = await _totals(db, _month_start(now), user_id)
+    from src.models.db import User
+    user = await db.get(User, user_id)
+    cap = (lambda v: None) if user and user.role == "admin" else (lambda v: v)  # admins have no own allowance
     return {
-        "requests_today": n_day, "requests_today_limit": s.zerx_user_max_requests_per_day,
-        "requests_this_month": n_month, "requests_month_limit": s.zerx_user_max_requests_per_month,
-        "input_tokens_today": in_day, "input_tokens_today_limit": s.zerx_user_max_input_tokens_per_day,
-        "output_tokens_today": out_day, "output_tokens_today_limit": s.zerx_user_max_output_tokens_per_day,
+        "requests_today": n_day, "requests_today_limit": cap(s.zerx_user_max_requests_per_day),
+        "requests_this_month": n_month, "requests_month_limit": cap(s.zerx_user_max_requests_per_month),
+        "input_tokens_today": in_day, "input_tokens_today_limit": cap(s.zerx_user_max_input_tokens_per_day),
+        "output_tokens_today": out_day, "output_tokens_today_limit": cap(s.zerx_user_max_output_tokens_per_day),
         "daily_reset_at": (_day_start(now) + timedelta(days=1)).isoformat() + "Z",
         "monthly_reset_at": _next_month(now).isoformat() + "Z",
     }

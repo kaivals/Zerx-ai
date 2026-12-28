@@ -297,7 +297,7 @@ export async function streamMessage(
 // ─── Usage ───────────────────────────────────────────────────────────────────
 
 export interface MyUsage {
-  requests_today: number; requests_today_limit: number
+  requests_today: number; requests_today_limit: number | null
   requests_this_month: number; requests_month_limit: number
   daily_reset_at: string; monthly_reset_at: string
   own_today: { used: number; limit: number; remaining: number } | null

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { UserProfile, Conversation } from '../utils/api'
 import Icon from './icons'
@@ -15,6 +15,7 @@ interface Props {
   onDelete: (id: number) => void
   onToggle: () => void
   onOpenPanel: (tab: PanelTab) => void
+  activePanel: PanelTab | null  // which panel tab is showing, to highlight its rail icon
   user: UserProfile | null
   onLogout: () => void
 }
@@ -29,11 +30,19 @@ function shortDate(iso: string) {
 }
 
 export default function Sidebar({
-  open, conversations, activeId, onNew, onSelect, onDelete, onToggle, onOpenPanel, user, onLogout,
+  open, conversations, activeId, onNew, onSelect, onDelete, onToggle, onOpenPanel, activePanel, user, onLogout,
 }: Props) {
+  const on = (key: PanelTab | 'chat') => `${styles.railBtn} ${(activePanel ?? 'chat') === key ? styles.railOn : ''}`
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {  // close the account menu on any click outside it
+    if (!menu) return
+    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [menu])
   const shown = query.trim()
     ? conversations.filter(c => (c.title || 'Untitled').toLowerCase().includes(query.trim().toLowerCase()))
     : conversations
@@ -43,17 +52,17 @@ export default function Sidebar({
       {/* Icon rail */}
       <nav className={styles.rail} aria-label="ZERX">
         <img src="/icons/icon-192.png" alt="ZERX" className={styles.logo} />
-        <button className={`${styles.railBtn} ${styles.railOn}`} title="Chats" aria-label="Chats" onClick={onNew}><Icon name="chat" /></button>
+        <button className={on('chat')} title="Chats" aria-label="Chats" onClick={onNew}><Icon name="chat" /></button>
         <button className={styles.railBtn} title="Search chats" aria-label="Search chats" onClick={() => searchRef.current?.focus()}><Icon name="search" /></button>
-        <button className={styles.railBtn} title="Scheduled tasks" aria-label="Scheduled tasks" onClick={() => onOpenPanel('tasks')}><Icon name="tasks" /></button>
-        <button className={styles.railBtn} title="Memory" aria-label="Memory" onClick={() => onOpenPanel('memory')}><Icon name="bulb" /></button>
+        <button className={on('tasks')} title="Scheduled tasks" aria-label="Scheduled tasks" onClick={() => onOpenPanel('tasks')}><Icon name="tasks" /></button>
+        <button className={on('memory')} title="Memory" aria-label="Memory" onClick={() => onOpenPanel('memory')}><Icon name="bulb" /></button>
         <Link className={styles.railBtn} to="/connections" title="Connections" aria-label="Connections"><Icon name="plug" /></Link>
         <span className={styles.railSep} />
         {user?.role === 'admin' && <Link className={styles.railBtn} to="/admin" title="Admin dashboard" aria-label="Admin dashboard"><Icon name="chart" /></Link>}
         <Link className={styles.railBtn} to="/settings/tokens" title="API tokens" aria-label="API tokens"><Icon name="key" /></Link>
         <button className={styles.railBtn} title="New chat" aria-label="New chat" onClick={onNew}><Icon name="plusBox" /></button>
 
-        <div className={styles.railBottom}>
+        <div className={styles.railBottom} ref={menuRef}>
           <button className={styles.railBtn} title="Account" aria-label="Account" aria-expanded={menu} onClick={() => setMenu(m => !m)}><Icon name="menu" /></button>
           {menu && (
             <div className={styles.menu} role="menu">

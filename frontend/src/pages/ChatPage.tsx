@@ -152,6 +152,7 @@ export default function ChatPage() {
     if (!text || sending || uploading) return
     const ready = pending.filter(p => p.attachment)
     setInput('')
+    if (textareaRef.current) textareaRef.current.style.height = 'auto' // shrink back to one line
     setError('')
     setSending(true)
     setPending(prev => prev.filter(p => p.error)) // failed chips stay so the user sees why
@@ -280,6 +281,7 @@ export default function ChatPage() {
         onDelete={deleteConversation}
         onToggle={() => setSidebarOpen(o => !o)}
         onOpenPanel={openPanel}
+        activePanel={panelOpen && panelTab !== 'connections' ? panelTab : null}
         user={user}
         onLogout={handleLogout}
       />

@@ -33,10 +33,10 @@ async def test_image_created_stored_and_limited(client, gw, monkeypatch):
     monkeypatch.setattr(settings, "zerx_user_max_images_per_day", 1)
     prompts = []
 
-    async def fake_generate(prompt):
+    async def fake_generate(prompt, reference=None):
         prompts.append(prompt)
         return JPEG
-    monkeypatch.setattr(images, "_generate", fake_generate)
+    monkeypatch.setattr(images, "_generate_from", fake_generate)  # FLUX.2 klein makes every image
     h = await _new_user(client)
     fakes["p1"].outcomes = ["Here you go![[image: a red fox in snow]]"] * 2
     r, ev = await stream(client, h, msg="draw a fox")
@@ -46,7 +46,7 @@ async def test_image_created_stored_and_limited(client, gw, monkeypatch):
     token = text.split("/api/images/")[1].rstrip(")")
     img = await client.get(f"/api/images/{token}")  # the token is the access check: works in <img> tags
     assert img.headers["content-type"] == "image/webp"
-    assert Image.open(io.BytesIO(img.content)).size == (768, 768)  # shrunk before storing
+    assert Image.open(io.BytesIO(img.content)).size == (1024, 1024)  # stored at full size for downloading
     assert (await client.get("/api/images/guess")).status_code == 404
     r, ev = await stream(client, h, msg="another")
     text = "".join(e.get("content", "") for e in ev if e["type"] == "delta")
@@ -167,6 +167,8 @@ async def test_reference_request_shape(monkeypatch):
     assert await images._generate_from("new bg", JPEG) == b"hi"
     assert seen["url"].endswith("/accounts/acct/ai/run/@cf/black-forest-labs/flux-2-klein-4b")
     assert b'name="input_image_0"' in seen["body"] and b'name="prompt"' in seen["body"]
+    assert await images._generate_from("a cat") == b"hi"  # no picture: still multipart, no image part
+    assert b'name="prompt"' in seen["body"] and b"input_image_0" not in seen["body"]
 
 
 async def test_admin_gets_higher_image_limit():
@@ -182,11 +184,12 @@ async def test_admin_gets_higher_image_limit():
             settings.zerx_cloudflare_account_id, settings.zerx_cloudflare_api_token = "acct", "tok"
             settings.zerx_user_max_images_per_day, settings.zerx_admin_max_images_per_day = 0, 5
             assert "limit of 0" in await images.create(db, user.id, 0, "x")
-            orig, images._generate = images._generate, None  # admin passes the limit, then generation is tried
+            orig = images._generate, images._generate_from
+            images._generate = images._generate_from = None  # admin passes the limit, then generation is tried
             try:
                 assert "limit" not in await images.create(db, admin.id, 0, "x")
             finally:
-                images._generate = orig
+                images._generate, images._generate_from = orig
         finally:
             (settings.zerx_cloudflare_account_id, settings.zerx_cloudflare_api_token,
              settings.zerx_user_max_images_per_day, settings.zerx_admin_max_images_per_day) = old

@@ -23,8 +23,9 @@ from src.models.db import GeneratedImage, get_db
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/images", tags=["images"])
 
-MODEL = "@cf/black-forest-labs/flux-1-schnell"          # from a description only (~40 neurons)
-REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"     # sees the user's attached picture (~110 neurons)
+MODEL = "@cf/black-forest-labs/flux-1-schnell"          # fallback only: lower quality (~40 neurons)
+REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"     # every image: better prompts and text (~110 neurons)
+SIZE = 1024  # FLUX.2 klein bills 1 MP minimum, so 1024x1024 costs the same as smaller
 REF = "REF:"  # older instructions asked the model to prefix this; stripped if it still does
 
 INSTRUCTIONS = """
@@ -77,18 +78,19 @@ async def _generate(prompt: str) -> bytes:
     return base64.b64decode(r.json()["result"]["image"])
 
 
-async def _generate_from(prompt: str, reference: bytes) -> bytes:
-    """FLUX.2 klein with the user's picture as reference image 0 (multipart, per Cloudflare's FLUX.2 docs)."""
-    im = Image.open(io.BytesIO(reference))
-    im.thumbnail((512, 512))  # FLUX.2 wants reference images under 512x512; smaller is also cheaper
-    buf = io.BytesIO()
-    im.convert("RGB").save(buf, "PNG")
+async def _generate_from(prompt: str, reference: bytes | None = None) -> bytes:
+    """FLUX.2 klein (always multipart, per Cloudflare's FLUX.2 docs), with the user's picture as reference image 0."""
+    form = {"prompt": (None, prompt[:2048]), "width": (None, str(SIZE)), "height": (None, str(SIZE))}
+    if reference is not None:
+        im = Image.open(io.BytesIO(reference))
+        im.thumbnail((512, 512))  # FLUX.2 wants reference images under 512x512; smaller is also cheaper
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, "PNG")
+        form["input_image_0"] = ("reference.png", buf.getvalue(), "image/png")
     url = (f"https://api.cloudflare.com/client/v4/accounts/{settings.zerx_cloudflare_account_id}"
            f"/ai/run/{REF_MODEL}")
     async with httpx.AsyncClient(timeout=90) as client:
-        r = await client.post(url, headers={"Authorization": f"Bearer {settings.zerx_cloudflare_api_token}"},
-                              data={"prompt": prompt[:2048], "width": "768", "height": "768"},
-                              files={"input_image_0": ("reference.png", buf.getvalue(), "image/png")})
+        r = await client.post(url, headers={"Authorization": f"Bearer {settings.zerx_cloudflare_api_token}"}, files=form)
     if r.status_code != 200:
         logger.warning("Reference image generation failed: %s %s", r.status_code, r.text[:300])
         raise RuntimeError("flagged" if "flagged" in r.text else r.status_code)
@@ -173,8 +175,14 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
                         "\n\n_(I couldn't use your picture this time, so this one is drawn from the description.)_")
                 raw = await _generate(prompt)
         else:
-            raw = await _generate(prompt)
-        data = _shrink(raw)
+            try:
+                raw = await _generate_from(prompt)
+            except Exception as e:
+                logger.warning("FLUX.2 image for user %s failed, using FLUX.1: %r", user_id, e)
+                if "flagged" in str(e):
+                    note = "\n\n_(Cloudflare's safety filter blocked the first try, so this one is from a simpler model.)_"
+                raw = await _generate(prompt)
+        data = _shrink(raw, SIZE)
     except Exception as e:
         logger.warning("Image for user %s failed: %r", user_id, e)
         return "\n\n_(I couldn't create the image this time. Please try again in a minute.)_"
