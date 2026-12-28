@@ -87,6 +87,7 @@ from src.api.auth import router as auth_router
 from src.api.connections import router as connections_router
 from src.api.memory import router as memory_router
 from src.api.tasks import router as tasks_router, run_tasks_forever
+from src.api.images import router as images_router
 from src.api.google_auth import router as google_router
 from src.api.chat import router as chat_router
 from src.api.admin import router as admin_router
@@ -104,6 +105,7 @@ app.include_router(tokens_router, prefix="/api")
 app.include_router(models_router, prefix="/api")
 app.include_router(memory_router, prefix="/api")
 app.include_router(tasks_router, prefix="/api")
+app.include_router(images_router, prefix="/api")
 app.include_router(connections_router, prefix="/api")
 app.include_router(google_router, prefix="/api")
 

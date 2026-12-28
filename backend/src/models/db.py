@@ -3,7 +3,7 @@ SQLAlchemy ORM models and async database engine setup.
 """
 from datetime import datetime
 from sqlalchemy import (
-    String, Integer, Boolean, DateTime, Text, Float, ForeignKey, BigInteger, JSON, UniqueConstraint,
+    String, Integer, Boolean, DateTime, Text, Float, ForeignKey, BigInteger, JSON, UniqueConstraint, LargeBinary,
     false as sa_false, true as sa_true
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -214,6 +214,19 @@ class UserMemory(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
     content: Mapped[str] = mapped_column(String(300), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+class GeneratedImage(Base):
+    """A picture ZERX created. Kept in Postgres so no paid object storage is needed; served by its random token."""
+    __tablename__ = "generated_images"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    content_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
 
 
 class ScheduledTask(Base):

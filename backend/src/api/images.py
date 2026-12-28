@@ -1,26 +1,27 @@
 """
 Image creation with Cloudflare Workers AI (FLUX.1 schnell), on the platform owner's free daily allowance.
-The chat model asks for one with a hidden `[[image: prompt]]` line; the picture is saved to R2 as an attachment
-of the conversation and shown in the reply as ![…](/zerx-file/<id>).
+The chat model asks for one with a hidden `[[image: prompt]]` line; the picture is stored in Postgres and shown
+in the reply as ![…](/api/images/<token>). The long random token is the access check, so <img> tags work.
 """
 from __future__ import annotations
 
 import base64
 import logging
+import secrets
 from datetime import datetime, timezone
 
 import httpx
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.settings import settings
-from src.models.db import Attachment
-from src.storage.r2_storage import r2_storage
+from src.models.db import GeneratedImage, get_db
 
 logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/images", tags=["images"])
 
 MODEL = "@cf/black-forest-labs/flux-1-schnell"
-PREFIX = "zerx-image-"   # filename prefix: also how images are counted against the daily limits
 
 INSTRUCTIONS = """
 
@@ -30,7 +31,7 @@ One image per reply. You cannot create videos or edit an existing image; say so 
 
 
 def enabled() -> bool:
-    return bool(settings.zerx_cloudflare_account_id and settings.zerx_cloudflare_api_token and r2_storage.enabled)
+    return bool(settings.zerx_cloudflare_account_id and settings.zerx_cloudflare_api_token)
 
 
 def system_block() -> str:
@@ -39,10 +40,14 @@ def system_block() -> str:
 
 async def _made_today(db: AsyncSession, user_id: int | None) -> int:
     start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
-    q = select(func.count()).where(Attachment.filename.like(f"{PREFIX}%"), Attachment.created_at >= start)
+    q = select(func.count()).select_from(GeneratedImage).where(GeneratedImage.created_at >= start)
     if user_id is not None:
-        q = q.where(Attachment.user_id == user_id)
+        q = q.where(GeneratedImage.user_id == user_id)
     return (await db.execute(q)).scalar_one()
+
+
+async def _stored_mb(db: AsyncSession) -> float:
+    return ((await db.execute(select(func.coalesce(func.sum(GeneratedImage.size_bytes), 0)))).scalar_one()) / 1e6
 
 
 async def _generate(prompt: str) -> bytes:
@@ -65,17 +70,26 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
         return f"\n\n_(You've reached today's limit of {settings.zerx_user_max_images_per_day} images. It resets at 00:00 UTC.)_"
     if await _made_today(db, None) >= settings.zerx_platform_max_images_per_day:
         return "\n\n_(ZERX has used up today's free image allowance. Try again after 00:00 UTC.)_"
+    # ponytail: hard storage cap instead of cleanup; move images to object storage if this fills up
+    if await _stored_mb(db) >= settings.zerx_image_storage_mb:
+        return "\n\n_(ZERX's image storage is full, so it can't create new images right now.)_"
     try:
         data = await _generate(prompt)
-        name = f"{PREFIX}{datetime.now(timezone.utc):%Y%m%d-%H%M%S}.jpg"
-        key, size = await r2_storage.upload_file(file_data=data, filename=name, content_type="image/jpeg",
-                                                 user_id=user_id)
     except Exception as e:
         logger.warning("Image for user %s failed: %r", user_id, e)
         return "\n\n_(I couldn't create the image this time. Please try again in a minute.)_"
-    a = Attachment(user_id=user_id, conversation_id=conversation_id, filename=name, content_type="image/jpeg",
-                   size_bytes=size, r2_key=key)
-    db.add(a)
+    img = GeneratedImage(user_id=user_id, token=secrets.token_urlsafe(24), content_type="image/jpeg",
+                         size_bytes=len(data), data=data)
+    db.add(img)
     await db.flush()
     alt = " ".join(prompt.replace("[", "(").replace("]", ")").split())[:120]
-    return f"\n\n![{alt}](/zerx-file/{a.id})"
+    return f"\n\n![{alt}](/api/images/{img.token})"
+
+
+@router.get("/{token}")
+async def get_image(token: str, db: AsyncSession = Depends(get_db)):
+    img = (await db.execute(select(GeneratedImage).where(GeneratedImage.token == token))).scalar_one_or_none()
+    if not img:
+        raise HTTPException(404, "Image not found")
+    return Response(img.data, media_type=img.content_type,
+                    headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})

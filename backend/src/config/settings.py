@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     zerx_public_url: str = ""                         # the app's public origin; defaults to the first CORS origin
     zerx_user_max_images_per_day: int = 5          # Cloudflare Workers AI free allowance is shared by everyone
     zerx_platform_max_images_per_day: int = 100    # ~60 neurons each; the free plan gives 10,000 neurons/day
+    zerx_image_storage_mb: int = 150               # images live in Postgres; Neon Free has 0.5 GB in all
     zerx_task_check_seconds: int = 900  # longest the task loop sleeps; it also wakes when a task is due
     zerx_cron_secret: str = ""  # lets an external cron call POST /api/tasks/tick; empty = endpoint off
     zerx_user_connections: bool = True                # users may connect their own OpenRouter account

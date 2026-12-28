@@ -38,10 +38,10 @@ async def test_image_created_stored_and_limited(client, gw, monkeypatch):
     assert "[[image:" in fakes["p1"].calls[-1].messages[0].content  # instructions present when enabled
     text = "".join(e.get("content", "") for e in ev if e["type"] == "delta")
     assert prompts == ["a red fox in snow"] and "[[image" not in text
-    fid = int(text.split("/zerx-file/")[1].rstrip(")"))
-    assert (await client.get(f"/api/files/download/{fid}", headers=h)).content == JPEG
-    other = await _new_user(client)
-    assert (await client.get(f"/api/files/download/{fid}", headers=other)).status_code == 404
+    token = text.split("/api/images/")[1].rstrip(")")
+    img = await client.get(f"/api/images/{token}")  # the token is the access check: works in <img> tags
+    assert img.content == JPEG and img.headers["content-type"] == "image/jpeg"
+    assert (await client.get("/api/images/guess")).status_code == 404
     r, ev = await stream(client, h, msg="another")
     text = "".join(e.get("content", "") for e in ev if e["type"] == "delta")
     assert "today's limit" in text and len(prompts) == 1
@@ -52,3 +52,14 @@ async def test_image_instructions_absent_when_not_configured(client, gw):
     h = await _new_user(client)
     await stream(client, h)
     assert "[[image:" not in fakes["p1"].calls[-1].messages[0].content
+
+
+async def test_no_image_when_storage_full(client, gw, monkeypatch):
+    _, fakes = gw
+    monkeypatch.setattr(settings, "zerx_cloudflare_account_id", "acct")
+    monkeypatch.setattr(settings, "zerx_cloudflare_api_token", "tok")
+    monkeypatch.setattr(settings, "zerx_image_storage_mb", 0)
+    h = await _new_user(client)
+    fakes["p1"].outcomes = ["Sure[[image: a cat]]"]
+    _, ev = await stream(client, h, msg="draw a cat")
+    assert "storage is full" in "".join(e.get("content", "") for e in ev if e["type"] == "delta")
