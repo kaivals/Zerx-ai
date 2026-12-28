@@ -91,7 +91,7 @@ async def _generate_from(prompt: str, reference: bytes) -> bytes:
                               files={"input_image_0": ("reference.png", buf.getvalue(), "image/png")})
     if r.status_code != 200:
         logger.warning("Reference image generation failed: %s %s", r.status_code, r.text[:300])
-        raise RuntimeError(r.status_code)
+        raise RuntimeError("flagged" if "flagged" in r.text else r.status_code)
     body = r.json()
     return base64.b64decode((body.get("result") or body)["image"])
 
@@ -168,7 +168,9 @@ async def create(db: AsyncSession, user_id: int, conversation_id: int, prompt: s
                 raw = await _generate_from(prompt, reference)
             except Exception as e:
                 logger.warning("Reference image for user %s failed, drawing from text: %r", user_id, e)
-                note = "\n\n_(I couldn't use your picture this time, so this one is drawn from the description.)_"
+                note = ("\n\n_(Cloudflare's safety filter blocked the picture made from yours (logos and text often trigger it), "
+                        "so this one is drawn from the description.)_" if "flagged" in str(e) else
+                        "\n\n_(I couldn't use your picture this time, so this one is drawn from the description.)_")
                 raw = await _generate(prompt)
         else:
             raw = await _generate(prompt)

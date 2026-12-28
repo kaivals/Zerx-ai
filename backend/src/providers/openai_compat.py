@@ -214,7 +214,7 @@ class WorkersAIAdapter(OpenAICompatAdapter):
 
     def __init__(self, account_id: str, api_token: str):
         self._root = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai"
-        super().__init__(f"{self._root}/v1", api_token, timeout=60.0)
+        super().__init__(f"{self._root}/v1", api_token, timeout=120.0)  # reading an attached image can take >60 s
 
     async def list_models(self) -> list[DiscoveredModel]:
         # Retired models drop out of this list, so discovery marks them unavailable.

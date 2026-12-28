@@ -135,7 +135,7 @@ async def test_image_from_attached_picture(client, gw, monkeypatch):
     async def fake_from(prompt, reference):
         calls.append(("ref", prompt, reference))
         if len(calls) > 1:
-            raise RuntimeError(500)
+            raise RuntimeError("flagged")
         return JPEG
 
     async def fake_text(prompt):
@@ -151,7 +151,7 @@ async def test_image_from_attached_picture(client, gw, monkeypatch):
     conv = int(r.text.split('"conversation_id": ')[1].split(",")[0].split("}")[0])
     r = await client.post("/api/chat/stream", headers=h, json={"message": "again", "conversation_id": conv})
     assert calls[-1] == ("text", "keep the logo, new purple background")  # later turn still finds the picture; fallback
-    assert "couldn't use your picture" in r.text
+    assert "safety filter blocked" in r.text
 
 
 async def test_reference_request_shape(monkeypatch):
