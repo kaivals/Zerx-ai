@@ -44,9 +44,10 @@ async def _searches_today(db: AsyncSession, user_id: int) -> tuple[int, int]:
     return hits.count(user_id), len(hits)
 
 
-async def context(db: AsyncSession, user_id: int, message: str, trace) -> str:
-    """Search results for the system prompt, or "" when the message doesn't need live data."""
-    if not enabled() or not LIVE.search(message):
+async def context(db: AsyncSession, user_id: int, message: str, trace, force: bool = False) -> str:
+    """Search results for the system prompt, or "" when the message doesn't need live data.
+    force: the user picked "Web search" in the + menu, so search whatever the message says."""
+    if not enabled() or not (force or LIVE.search(message)):
         return ""
     started = time.monotonic()
     mine, everyone = await _searches_today(db, user_id)

@@ -216,7 +216,8 @@ export async function streamMessage(
   attachment_ids: number[],
   onChunk: (event: StreamEvent) => void,
   onDone: () => void,
-  onError: (msg: string) => void
+  onError: (msg: string) => void,
+  web_search = false,
 ): Promise<void> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -229,7 +230,7 @@ export async function streamMessage(
     method: 'POST',
     headers,
     credentials: 'include',
-    body: JSON.stringify({ message, conversation_id, attachment_ids, timezone: TZ }),
+    body: JSON.stringify({ message, conversation_id, attachment_ids, timezone: TZ, web_search }),
   })
   let res: Response
   try {
@@ -301,6 +302,7 @@ export interface MyUsage {
   requests_this_month: number; requests_month_limit: number
   daily_reset_at: string; monthly_reset_at: string
   own_today: { used: number; limit: number; remaining: number } | null
+  web_search?: boolean  // the server has web search: show it in the + menu
 }
 
 export const usage = {

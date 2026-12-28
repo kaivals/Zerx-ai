@@ -62,6 +62,15 @@ export default function ChatPage() {
   const [pending, setPending] = useState<PendingFile[]>([])
   const [convFiles, setConvFiles] = useState<Attachment[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [plusOpen, setPlusOpen] = useState(false)   // the + menu under the message box
+  const [searchOn, setSearchOn] = useState(false)   // "Web search" picked: every message searches until turned off
+  const plusRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {  // close the + menu on any click outside it
+    if (!plusOpen) return
+    const close = (e: MouseEvent) => { if (!plusRef.current?.contains(e.target as Node)) setPlusOpen(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [plusOpen])
   // Set when our own stream creates a conversation: its messages are already on screen.
   const createdByStreamRef = useRef<number | undefined>(undefined)
 
@@ -230,7 +239,8 @@ export default function ChatPage() {
         setSending(false)
         refreshUsage()
         loadConversations()
-      }
+      },
+      searchOn
     )
   }
 
@@ -381,22 +391,41 @@ export default function ChatPage() {
               hidden
               onChange={e => addFiles(e.target.files)}
             />
-            <button
-              className={styles.attachBtn}
-              onClick={() => fileInputRef.current?.click()}
-              disabled={sending}
-              title="Attach files"
-              aria-label="Attach files"
-            >
-              <Icon name="plus" />
-            </button>
+            <div className={styles.plusWrap} ref={plusRef}>
+              <button
+                className={styles.attachBtn}
+                onClick={() => myUsage?.web_search ? setPlusOpen(o => !o) : fileInputRef.current?.click()}
+                disabled={sending}
+                title={myUsage?.web_search ? 'Add files and more' : 'Attach files'}
+                aria-label={myUsage?.web_search ? 'Add files and more' : 'Attach files'}
+                aria-expanded={plusOpen}
+              >
+                <Icon name="plus" />
+              </button>
+              {plusOpen && (
+                <div className={styles.plusMenu} role="menu">
+                  <button role="menuitem" onClick={() => { setPlusOpen(false); fileInputRef.current?.click() }}>
+                    <Icon name="paperclip" size={18} /> Add photos & files
+                  </button>
+                  <button role="menuitemcheckbox" aria-checked={searchOn}
+                    onClick={() => { setSearchOn(v => !v); setPlusOpen(false); textareaRef.current?.focus() }}>
+                    <Icon name="globe" size={18} /> Web search {searchOn && <span className={styles.check}>✓</span>}
+                  </button>
+                </div>
+              )}
+            </div>
+            {searchOn && (
+              <button className={styles.toolChip} onClick={() => setSearchOn(false)} title="Turn off web search" aria-label="Turn off web search">
+                <Icon name="globe" size={15} /> Search <span aria-hidden="true">×</span>
+              </button>
+            )}
             <textarea
               ref={textareaRef}
               className={styles.textarea}
               value={input}
               onChange={e => { setInput(e.target.value); autoResize() }}
               onKeyDown={handleKeyDown}
-              placeholder="Message"
+              placeholder={searchOn ? 'Search the web' : 'Message'}
               rows={1}
               disabled={sending}
             />

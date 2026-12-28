@@ -36,6 +36,7 @@ class SendMessageRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=32000)
     attachment_ids: list[int] = Field(default_factory=list, max_length=10)
     timezone: str | None = Field(default=None, max_length=64)  # browser's IANA zone, for scheduling
+    web_search: bool = False  # the user picked "Web search" in the + menu: always search for this message
 
 
 class MessageOut(BaseModel):
@@ -127,7 +128,7 @@ async def _prepare(db: AsyncSession, user_id: int, conv_id: int, body: SendMessa
         n = mail.count("\n- From:")
         trace.add("Read Gmail", started, kind="tool", ok="Couldn't" not in mail and "expired" not in mail,
                   detail=f"{n} email(s) fetched" if "Their latest emails" in mail else "connected; message isn't about email")
-    mail += await web_search.context(db, user_id, body.message, trace)
+    mail += await web_search.context(db, user_id, body.message, trace, force=body.web_search)
     return model_message, attachments, images, mems, mail
 
 

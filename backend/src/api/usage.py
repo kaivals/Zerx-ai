@@ -18,4 +18,6 @@ async def get_my_usage(current_user: User = Depends(get_current_user), db: Async
     out = await fair_use.usage(db, current_user.id)
     conn = (await personal_keys(db, current_user.id)).get("openrouter")
     out["own_today"] = await openrouter_free_today(conn[0]) if conn else None
+    from src.api import web_search
+    out["web_search"] = web_search.enabled()  # shows the Web search option in the + menu
     return out

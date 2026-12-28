@@ -241,3 +241,23 @@ button.chip:hover { background: var(--bg-hover); }
   .suggestion { font-size: 0.85rem; }
   .disclaimer { display: none; }
 }
+
+/* ─── + menu: files and web search ─── */
+.plusWrap { position: relative; flex-shrink: 0; }
+.plusMenu {
+  position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 30; min-width: 220px;
+  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12); padding: 0.35rem;
+}
+.plusMenu button {
+  display: flex; align-items: center; gap: 0.65rem; width: 100%; padding: 0.6rem 0.75rem;
+  background: none; border: 0; border-radius: 10px; color: var(--text-primary); font-size: 0.92rem; text-align: left; cursor: pointer;
+}
+.plusMenu button:hover { background: var(--bg-hover); }
+.check { margin-left: auto; color: var(--accent); font-weight: 700; }
+.toolChip {
+  display: inline-flex; align-items: center; gap: 0.3rem; align-self: center; flex-shrink: 0;
+  background: var(--accent-dim); color: var(--accent); border: 0; border-radius: 999px;
+  padding: 0.3rem 0.65rem; font-size: 0.85rem; font-weight: 550; cursor: pointer;
+}
+.toolChip:hover { filter: brightness(0.96); }

@@ -22,9 +22,9 @@ async def test_live_question_is_searched_and_capped(client, gw, monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient",
                         lambda *a, **kw: real(*a, **kw) if "transport" in kw else real(transport=httpx.MockTransport(tavily), **kw))
     monkeypatch.setattr(settings, "zerx_tavily_api_key", "tvly-test")
-    monkeypatch.setattr(settings, "zerx_search_user_per_day", 1)
+    monkeypatch.setattr(settings, "zerx_search_user_per_day", 2)
     h = await _new_user(client)
-    fakes["p1"].outcomes = ["Gold is up.", "Hi!", "Can't check now."]
+    fakes["p1"].outcomes = ["Gold is up.", "Hi!", "ZERX is…", "Can't check now."]
 
     await stream(client, h, msg="what is the gold price today?")
     system = fakes["p1"].calls[-1].messages[0].content
@@ -34,5 +34,9 @@ async def test_live_question_is_searched_and_capped(client, gw, monkeypatch):
     await stream(client, h, msg="hello there")  # not a live question: no search
     assert len(sent) == 1 and "Web search" not in fakes["p1"].calls[-1].messages[0].content
 
-    await stream(client, h, msg="latest bitcoin price")  # over this user's cap of 1 a day
-    assert len(sent) == 1 and "limit is used up" in fakes["p1"].calls[-1].messages[0].content
+    r = await client.post("/api/chat/stream", headers=h, json={"message": "tell me about zerx", "web_search": True})
+    assert len(sent) == 2  # picked in the + menu: searched even without a live keyword
+    assert (await client.get("/api/usage/me", headers=h)).json()["web_search"] is True
+
+    await stream(client, h, msg="latest bitcoin price")  # over this user's cap of 2 a day
+    assert len(sent) == 2 and "limit is used up" in fakes["p1"].calls[-1].messages[0].content
