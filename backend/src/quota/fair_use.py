@@ -95,6 +95,11 @@ async def check(db: AsyncSession, user_id: int, hint: bool = True) -> None:
     """Raise LimitError if this user (or the platform) may not start another request now."""
     s, now = settings, _now()
     to_midnight = int((_day_start(now) + timedelta(days=1) - now).total_seconds())
+    from src.models.db import User
+    user = await db.get(User, user_id)
+    if user and user.role == "admin":
+        await _platform_check(db, to_midnight, "")  # admins skip their own allowance, never the shared caps
+        return
     n_day, in_day, out_day = await _totals(db, _day_start(now), user_id)
 
     more = (" To keep chatting now, connect your own free OpenRouter account on the Connections page."
@@ -112,6 +117,11 @@ async def check(db: AsyncSession, user_id: int, hint: bool = True) -> None:
             wait = int((_next_month(now) - now).total_seconds())
             raise LimitError(f"You've used all {s.zerx_user_max_requests_per_month} free messages for this month. "
                              f"Your limit resets on the 1st at 00:00 UTC ({_wait_text(wait)}).{more}", wait)
+    await _platform_check(db, to_midnight, more)
+
+
+async def _platform_check(db: AsyncSession, to_midnight: int, more: str) -> None:
+    s, now = settings, _now()
     if s.zerx_platform_max_requests_per_day:
         n_all, _, _ = await _totals(db, _day_start(now))
         if n_all >= s.zerx_platform_max_requests_per_day:

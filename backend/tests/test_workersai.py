@@ -75,3 +75,29 @@ def test_thinking_off_and_images_sent():
     b = WorkersAIAdapter("acct", "tok")._body(req, stream=True)
     assert b["chat_template_kwargs"] == {"enable_thinking": False}
     assert b["messages"][0]["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBO"}}
+
+
+async def test_admin_skips_own_chat_limit_but_not_shared_caps(monkeypatch):
+    from src.config.settings import settings
+    from src.models.db import AsyncSessionLocal, User
+    from src.quota import fair_use
+    monkeypatch.setattr(settings, "zerx_user_max_requests_per_day", -1)  # every user is over their own limit
+    async with AsyncSessionLocal() as db:
+        admin, user = User(email="limadmin@example.com", hashed_password="x", role="admin"), \
+            User(email="limuser@example.com", hashed_password="x")
+        db.add_all([admin, user])
+        await db.flush()
+        await fair_use.check(db, admin.id)  # no LimitError
+        try:
+            await fair_use.check(db, user.id)
+            raise AssertionError("expected LimitError")
+        except fair_use.LimitError as e:
+            assert e.user_level
+        monkeypatch.setattr(settings, "zerx_workers_ai_neurons_per_day", 1)
+        if await fair_use.workers_ai_neurons_today(db) >= 1:
+            try:
+                await fair_use.check(db, admin.id)
+                raise AssertionError("expected LimitError")
+            except fair_use.LimitError as e:
+                assert not e.user_level
+        await db.rollback()
