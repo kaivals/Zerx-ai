@@ -174,7 +174,8 @@ class Crawler:
         r = await self.get(url)
         if r is None or "html" not in r.headers.get("content-type", ""):
             return None
-        return parse_page(str(r.url), r.text[:600_000])
+        # In a thread: parsing hundreds of pages on a small server would otherwise freeze every chat meanwhile.
+        return await asyncio.to_thread(parse_page, str(r.url), r.text[:600_000])
 
     async def crawl(self, source: str, skip: set[str] = frozenset(), limit: int = PAGES_PER_SOURCE) -> list[dict]:
         """New pages from one source (urls in `skip` are already kept). Never raises; [] if the source fails."""
@@ -192,9 +193,9 @@ class Crawler:
             feed = feed_link(str(r.url), r.text)
             if feed and feed != source:
                 return await self._crawl(feed, skip, limit)
-            page = parse_page(str(r.url), r.text[:600_000])
+            page = await asyncio.to_thread(parse_page, str(r.url), r.text[:600_000])
             return [] if page["url"] in skip else [page]
-        kind, items = parse_feed(r.content)
+        kind, items = await asyncio.to_thread(parse_feed, r.content)
         if kind == "index":  # a sitemap of sitemaps: the newest few
             items.sort(key=lambda x: x["published"] or datetime.min, reverse=True)
             items = [x for sub in await asyncio.gather(*(self._crawl(s["url"], skip, limit) for s in items[:3]))

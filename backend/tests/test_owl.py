@@ -126,3 +126,24 @@ def test_snippet_keeps_the_matching_sentences():
     s = owl.snippet(text, "silver price in ahmedabad today", chars=120)
     assert s.startswith("Silver rose to 92,000 rupees a kilo in Ahmedabad.") and "weather" not in s
     assert owl.snippet("no sentences match here", "silver", chars=10) == "no sentenc"
+
+
+async def test_crawl_keeps_the_server_responsive(monkeypatch):
+    """Parsing runs in a thread, so other requests are served while Owl reads pages."""
+    import asyncio
+    import time
+    mock(monkeypatch)
+    real = owl.parse_page
+    monkeypatch.setattr(owl, "parse_page", lambda *a: (time.sleep(0.3), real(*a))[1])  # a slow page
+    ticks = 0
+
+    async def heartbeat():
+        nonlocal ticks
+        while True:
+            await asyncio.sleep(0.05)
+            ticks += 1
+    hb = asyncio.create_task(heartbeat())
+    async with owl.Crawler() as c:
+        await c.crawl("https://news.example/feed")
+    hb.cancel()
+    assert ticks >= 4  # the event loop kept running during the 0.3 s parse
