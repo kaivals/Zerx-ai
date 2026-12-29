@@ -121,10 +121,9 @@ async def test_admin_makes_another_account_admin(client):
 
 
 def test_snippet_keeps_the_matching_sentences():
-    text = ("The weather was mild. Markets opened late. Silver rose to 92,000 rupees a kilo in Ahmedabad. "
-            "Traders expect more gains. Gold stayed flat.")
+    text = "The weather was mild. " * 30 + "Silver rose to 92,000 rupees a kilo in Ahmedabad. " + "Gold stayed flat. " * 30
     s = owl.snippet(text, "silver price in ahmedabad today", chars=120)
-    assert s.startswith("Silver rose to 92,000 rupees a kilo in Ahmedabad.") and "weather" not in s
+    assert "Silver rose to 92,000 rupees a kilo in Ahmedabad." in s and s.count("weather") <= 3
     assert owl.snippet("no sentences match here", "silver", chars=10) == "no sentenc"
 
 
@@ -147,3 +146,30 @@ async def test_crawl_keeps_the_server_responsive(monkeypatch):
         await c.crawl("https://news.example/feed")
     hb.cancel()
     assert ticks >= 4  # the event loop kept running during the 0.3 s parse
+
+
+async def test_a_page_source_is_reread_each_crawl(client, monkeypatch):
+    """A price page (not a feed) is updated in place every crawl and labelled with the source's name."""
+    from sqlalchemy import select
+    from src.models.db import AsyncSessionLocal, OwlPage, OwlSource
+    price = {"v": "148850"}
+
+    def site(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200, headers={"content-type": "text/html"},
+                              text=f"<html><title>RATES</title><body><form>Silver 999 {price['v']}</form></body></html>")
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: real(*a, **kw) if "transport" in kw
+                        else real(*a, transport=httpx.MockTransport(site), **kw))
+    async with AsyncSessionLocal() as db:
+        src = OwlSource(url="https://rates.example/", name="Silver price today")
+        db.add(src)
+        await db.commit()
+        async with owl.Crawler() as c:
+            assert await owl_index.crawl_source(db, src, c) == 1
+            price["v"] = "150000"
+            assert await owl_index.crawl_source(db, src, c) == 0  # updated, not added again
+        page = (await db.execute(select(OwlPage).where(OwlPage.source_id == src.id))).scalar_one()
+        assert page.text.endswith("Silver 999 150000") and page.title == "Silver price today · RATES"
+        assert [h["url"] for h in await owl_index.search(db, "silver price today", 3)] == ["https://rates.example/"]

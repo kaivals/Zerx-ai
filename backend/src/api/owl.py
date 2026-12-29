@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 AGENT = "OwlBot/1.0 (+https://zerx-ai.pages.dev)"
 TAG = re.compile(r"<[^>]+>")
-NOISE = re.compile(r"(?is)<(script|style|nav|header|footer|aside|form|svg|noscript|iframe)\b.*?</\1>")
+NOISE = re.compile(r"(?is)<(script|style|nav|header|footer|aside|svg|noscript|iframe)\b.*?</\1>")  # not <form>: some sites wrap the whole page in one
 TEXT_CHARS = 8000          # kept per page
 PAGES_PER_SOURCE = 30      # new pages read per source per crawl
 
@@ -194,7 +194,7 @@ class Crawler:
             if feed and feed != source:
                 return await self._crawl(feed, skip, limit)
             page = await asyncio.to_thread(parse_page, str(r.url), r.text[:600_000])
-            return [] if page["url"] in skip else [page]
+            return [{**page, "source_page": True}]  # always: a page source is re-read each crawl (prices change)
         kind, items = await asyncio.to_thread(parse_feed, r.content)
         if kind == "index":  # a sitemap of sitemaps: the newest few
             items.sort(key=lambda x: x["published"] or datetime.min, reverse=True)
@@ -243,21 +243,25 @@ def rank(pages: list[dict], query: str, limit: int = 5, now: datetime | None = N
     return sorted(scored, key=lambda p: p["score"], reverse=True)[:limit]
 
 
+WEAK = {"current", "currently", "today", "latest", "now", "price", "prices", "rate", "rates", "news", "live", "new"}
+
+
 def snippet(text: str, query: str, chars: int = 450) -> str:
-    """The sentences of a page that best match the question, in page order, up to `chars`. A model reads this
-    much faster than the whole page, and on Cloudflare it costs fewer neurons."""
-    words = terms(query)
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text or "") if s.strip()]
-    if not words or not sentences:
-        return (text or "")[:chars]
-    score = [sum(s.lower().count(w) for w in words) for s in sentences]
-    keep, used = set(), 0
-    for i in sorted(range(len(sentences)), key=lambda i: (-score[i], i)):
-        if used >= chars or (score[i] == 0 and keep):
-            break
-        keep.add(i)
-        used += len(sentences[i]) + 1
-    return " ".join(sentences[i] for i in sorted(keep))[:chars]
+    """The part of a page that best matches the question, about `chars` long. Words like "today" or "price"
+    count less than "silver", and numbers count a little (prices, scores). A model reads this much faster
+    than the whole page, and on Cloudflare it costs fewer neurons."""
+    text, words = text or "", terms(query)
+    if not words or len(text) <= chars:
+        return text[:chars]
+    low, scores = text.lower(), []
+    for at in range(0, max(1, len(low) - chars // 2), chars // 4):
+        win = low[at:at + chars]
+        score = sum((0.3 if w in WEAK else 1) * (1 + 0.1 * min(win.count(w), 3)) for w in words if w in win)
+        scores.append((score + 0.01 * sum(ch.isdigit() for ch in win), at))  # numbers: what price questions want
+    best = max(sc for sc, _ in scores)
+    best_at = next(at for sc, at in scores if sc >= 0.8 * best)  # the earliest good part: pages lead with what's new
+    start = text.rfind(" ", 0, best_at) + 1 if best_at else 0  # begin at a whole word
+    return text[start:start + chars].strip()
 
 
 async def live(query: str, news: bool = False) -> list[dict]:

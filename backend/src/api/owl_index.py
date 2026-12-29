@@ -39,27 +39,39 @@ DEFAULT_SOURCES = [
     ("Mint · Markets", "https://www.livemint.com/rss/markets"),
     ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
     ("Hacker News · Front page", "https://hnrss.org/frontpage"),
+    ("Gold and silver price today in India (IBJA official rates)", "https://ibjarates.com/"),
 ]
 
 
 async def seed() -> None:
-    """Adds the default sources the first time (an empty table)."""
+    """Adds the default sources the first time, and IBJA (added later) to servers that don't have it.
+    ponytail: IBJA comes back after a restart if an admin deletes it; disable it instead of deleting."""
     async with AsyncSessionLocal() as db:
-        if (await db.execute(select(func.count(OwlSource.id)))).scalar_one():
-            return
-        db.add_all(OwlSource(name=n, url=u) for n, u in DEFAULT_SOURCES)
+        have = set((await db.execute(select(OwlSource.url))).scalars())
+        if not have:
+            db.add_all(OwlSource(name=n, url=u) for n, u in DEFAULT_SOURCES)
+        elif "https://ibjarates.com/" not in have:  # added after the first release
+            db.add(OwlSource(name=DEFAULT_SOURCES[-1][0], url=DEFAULT_SOURCES[-1][1]))
         await db.commit()
 
 
 async def crawl_source(db: AsyncSession, src: OwlSource, crawler: owl.Crawler) -> int:
-    """Crawls one source and keeps its new pages. Returns how many were added."""
-    known = set((await db.execute(select(OwlPage.url).where(OwlPage.source_id == src.id))).scalars())
+    """Crawls one source and keeps its new pages; a page source (not a feed) is re-read and updated each
+    time, so prices and other changing pages stay current. Returns how many were added."""
+    rows = {p.url: p for p in (await db.execute(select(OwlPage).where(OwlPage.source_id == src.id))).scalars()}
+    known = set(rows)
     pages = await crawler.crawl(src.url, skip=known)
     urls = [p["url"][:1000] for p in pages]
     taken = set((await db.execute(select(OwlPage.url).where(OwlPage.url.in_(urls)))).scalars()) if urls else set()
     added = 0
     for p in pages:
         url = p["url"][:1000]
+        if p.get("source_page"):  # labelled with the source's name, so "silver price today" finds a "rates" page
+            p = {**p, "title": f"{src.name} · {p['title']}", "published": None}
+            if url in rows and p["text"]:
+                rows[url].title, rows[url].text = p["title"][:500], p["text"]
+                rows[url].fetched_at, rows[url].published_at = datetime.utcnow(), None
+                continue
         if url in taken or not p["text"]:
             continue
         taken.add(url)
