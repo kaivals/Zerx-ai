@@ -18,6 +18,7 @@ os.environ.update({
     "ZERX_ENV": "test",
     "ZERX_SECRET_KEY": "x" * 48,
     "ZERX_USER_CONNECTIONS": "false",  # no live OpenRouter model listing in tests
+    "ZERX_OWN_SEARCH": "false", "ZERX_OWL_CRAWL_MINUTES": "0",  # no live crawling or Google News calls in tests
     # Tests must not pick up a developer's backend/.env (real Google client).
     "ZERX_GOOGLE_CLIENT_ID": "", "ZERX_GOOGLE_CLIENT_SECRET": "",
     # Set ZERX_TEST_DATABASE_URL to run against Postgres (must be an empty, throwaway database).

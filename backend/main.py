@@ -35,6 +35,8 @@ async def lifespan(app: FastAPI):
     await load_limits()  # limits an admin changed in the app
     from src.skills import seed as seed_skills
     await seed_skills()  # built-in skills and agents  # providers whose free quota is spent today stay skipped after a restart
+    from src.api.owl_index import seed as seed_owl, crawl_forever as owl_crawl_forever
+    await seed_owl()  # Owl's default news sources
 
     # Log which providers are configured
     configured = adapters()
@@ -48,6 +50,7 @@ async def lifespan(app: FastAPI):
     # First pass runs in the background too: a slow provider must not block startup.
     refresh_task = asyncio.create_task(refresh_providers_forever())
     tasks_loop = asyncio.create_task(run_tasks_forever())
+    owl_loop = asyncio.create_task(owl_crawl_forever())
 
     if r2_storage.enabled:
         if await r2_storage.check_connection():
@@ -63,6 +66,7 @@ async def lifespan(app: FastAPI):
     logger.info("ZERX shutting down")
     refresh_task.cancel()
     tasks_loop.cancel()
+    owl_loop.cancel()
     await close_adapters()
 
 
@@ -102,6 +106,7 @@ from src.api.usage import router as usage_router
 from src.api.files import router as files_router
 from src.api.tokens import router as tokens_router
 from src.api.models import router as models_router
+from src.api.owl_index import router as owl_router
 
 app.include_router(auth_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
@@ -118,6 +123,7 @@ app.include_router(google_router, prefix="/api")
 app.include_router(gmail_router, prefix="/api")
 app.include_router(limits_router, prefix="/api")
 app.include_router(agents_router, prefix="/api")
+app.include_router(owl_router, prefix="/api")
 
 
 @app.get("/api/health")

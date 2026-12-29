@@ -32,6 +32,7 @@ FIELDS = [
     ("Images", "zerx_user_max_images_per_day", "Images per user per day", "", 0, 500),
     ("Images", "zerx_admin_max_images_per_day", "Images per admin per day", "", 0, 1000),
     ("Images", "zerx_platform_max_images_per_day", "Images per day, all users", "Each image uses about 170 neurons of the Cloudflare budget.", 0, 5000),
+    ("Web search (Tavily)", "zerx_tavily_on", "Tavily on", "Off: ZERX searches only with Owl, its own search engine.", 0, 1),
     ("Web search (Tavily)", "zerx_search_user_per_day", "Searches per user per day", "", 0, 1000),
     ("Web search (Tavily)", "zerx_search_platform_per_day", "Searches per day, all users", "Tavily's free plan is 1,000 a month: 30 a day stays inside it.", 0, 10000),
     ("Agent", "zerx_agent_max_tool_calls", "Tool calls per answer", "How many times the agent may search or read mail before it must answer. Each one is another model call.", 0, 8),

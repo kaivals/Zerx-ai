@@ -37,7 +37,8 @@ class SendMessageRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=32000)
     attachment_ids: list[int] = Field(default_factory=list, max_length=10)
     timezone: str | None = Field(default=None, max_length=64)  # browser's IANA zone, for scheduling
-    web_search: bool = False  # the user picked "Web search" in the + menu: always search for this message
+    web_search: bool = False  # the Web button is on: search this message with Tavily
+    owl_search: bool = False  # the Owl button is on: search this message with Owl, ZERX's own search engine
     agent_id: int | None = None  # for a new chat: which agent runs it (None = ZERX with every skill)
 
 
@@ -151,7 +152,8 @@ async def _prepare(db: AsyncSession, user_id: int, conv: Conversation, body: Sen
                       detail=f"{n} email(s) fetched" if "Their latest emails" in mail else "connected; message isn't about email")
         extra += mail
     if "web" in act.tools:
-        extra += await web_search.context(db, user_id, body.message, trace, force=body.web_search)
+        extra += await web_search.context(db, user_id, body.message, trace, force=body.web_search or body.owl_search,
+                                          mode="owl" if body.owl_search else "web" if body.web_search else "auto")
     return model_message, attachments, images, extra + act.block, act
 
 

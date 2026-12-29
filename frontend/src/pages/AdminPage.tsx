@@ -12,6 +12,8 @@ export default function AdminPage() {
   const [data, setData] = useState<AdminDashboard | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [roleEmail, setRoleEmail] = useState('')
+  const [roleNote, setRoleNote] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -141,6 +143,21 @@ export default function AdminPage() {
               </tbody>
             </table>
           </div>
+
+          <h2 className={s.section}>Admins</h2>
+          <form className={s.roleForm} onSubmit={e => e.preventDefault()}>
+            <label className={s.small} htmlFor="role-email">Admins have no message limit and can open these pages. The account must sign up first.</label>
+            <div className={s.roleRow}>
+              <input id="role-email" type="email" placeholder="email of the account" value={roleEmail}
+                onChange={e => setRoleEmail(e.target.value)} className={s.roleInput} />
+              {(['admin', 'user'] as const).map(r => (
+                <button key={r} type="button" disabled={busy || !roleEmail.trim()}
+                  onClick={() => act(async () => { const x = await admin.setRole(roleEmail, r); setRoleNote(`${x.email} is now ${x.role === 'admin' ? 'an admin' : 'a normal user'}.`) })}>
+                  {r === 'admin' ? 'Make admin' : 'Make normal user'}
+                </button>))}
+            </div>
+            {roleNote && <p className={s.small}>{roleNote}</p>}
+          </form>
 
           <h2 className={s.section}>Recent errors</h2>
           <div className={s.scroll}>

@@ -219,7 +219,7 @@ export async function streamMessage(
   onChunk: (event: StreamEvent) => void,
   onDone: () => void,
   onError: (msg: string) => void,
-  web_search = false,
+  search: 'web' | 'owl' | null = null,  // the Web (Tavily) or Owl button
   agent_id: number | null = null,  // for a new chat: which agent runs it
 ): Promise<void> {
   const headers: Record<string, string> = {
@@ -233,7 +233,7 @@ export async function streamMessage(
     method: 'POST',
     headers,
     credentials: 'include',
-    body: JSON.stringify({ message, conversation_id, attachment_ids, timezone: TZ, web_search, agent_id }),
+    body: JSON.stringify({ message, conversation_id, attachment_ids, timezone: TZ, web_search: search === 'web', owl_search: search === 'owl', agent_id }),
   })
   let res: Response
   try {
@@ -305,7 +305,8 @@ export interface MyUsage {
   requests_this_month: number; requests_month_limit: number
   daily_reset_at: string; monthly_reset_at: string
   own_today: { used: number; limit: number; remaining: number } | null
-  web_search?: boolean  // the server has web search: show it in the + menu
+  web_search?: boolean  // Tavily is on: show the Web button
+  owl_search?: boolean  // Owl is on: show the Owl button
 }
 
 export const usage = {
@@ -556,6 +557,8 @@ export const admin = {
     request<{ summary: TraceSummary; traces: TraceRow[] }>('GET', `/admin/traces?${new URLSearchParams({ status, q, limit: '100' })}`),
   trace: (id: number) => request<TraceDetail>('GET', `/admin/traces/${id}`),
   dashboard: () => request<AdminDashboard>('GET', '/admin/dashboard'),
+  setRole: (email: string, role: 'admin' | 'user') =>
+    request<{ email: string; role: string }>('POST', '/admin/users/role', { email, role }),
   refreshProviders: () => request<unknown>('POST', '/admin/providers/refresh'),
   updateModel: (id: string, changes: Record<string, unknown>) =>
     request<unknown>('PATCH', `/admin/models/${encodeURI(id)}`, changes),

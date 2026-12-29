@@ -58,9 +58,14 @@ export default function LimitsPage() {
                     {f.help && <span className={s.help}>{f.help}</span>}
                   </label>
                   <div className={s.control}>
-                    <input id={f.key} className={`${s.input} ${bad ? s.inputBad : ''}`} type="number" inputMode="numeric"
-                      min={f.min} max={f.max} step={1} value={v}
-                      onChange={e => setEdits(x => ({ ...x, [f.key]: e.target.value }))} />
+                    {f.min === 0 && f.max === 1 ? (
+                      <input id={f.key} className={s.switch} type="checkbox" role="switch" checked={v === '1'}
+                        onChange={e => setEdits(x => ({ ...x, [f.key]: e.target.checked ? '1' : '0' }))} />
+                    ) : (
+                      <input id={f.key} className={`${s.input} ${bad ? s.inputBad : ''}`} type="number" inputMode="numeric"
+                        min={f.min} max={f.max} step={1} value={v}
+                        onChange={e => setEdits(x => ({ ...x, [f.key]: e.target.value }))} />
+                    )}
                     <span className={s.hint}>
                       {bad ? `${f.min.toLocaleString()}–${f.max.toLocaleString()}` : f.value !== f.default || Number(v) !== f.default
                         ? <button className={s.reset} onClick={() => setEdits(x => ({ ...x, [f.key]: String(f.default) }))}>Default: {f.default.toLocaleString()}</button>

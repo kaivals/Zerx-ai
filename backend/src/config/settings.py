@@ -37,8 +37,12 @@ class Settings(BaseSettings):
     zerx_google_client_id: str = ""                   # Sign in with Google (off when empty)
     zerx_google_client_secret: str = ""
     zerx_tavily_api_key: str = ""                     # web search for live data (off when empty)
+    zerx_tavily_on: int = 1                           # admin switch: 0 turns Tavily off without removing the key
     zerx_search_user_per_day: int = 10                # Tavily free plan: 1,000 searches a month in all
     zerx_search_platform_per_day: int = 30            # 30 a day ≈ 900 a month: stays inside the free plan
+    zerx_own_search: bool = True                      # Owl, ZERX's own search (src/api/owl.py), when Tavily is off or used up
+    zerx_owl_crawl_minutes: int = 15                  # how often Owl crawls its sources; 0 = never
+    zerx_owl_keep_days: int = 14                      # crawled pages older than this are deleted
     zerx_agent_max_tool_calls: int = 3                # agent: searches/mail reads before it must answer
     zerx_public_url: str = ""                         # the app's public origin; defaults to the first CORS origin
     zerx_user_max_images_per_day: int = 3          # Cloudflare Workers AI free allowance is shared by everyone

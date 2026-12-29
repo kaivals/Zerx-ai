@@ -313,6 +313,33 @@ class Trace(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
 
 
+class OwlSource(Base):
+    """A feed, sitemap or page Owl crawls (src/api/owl_index.py)."""
+    __tablename__ = "owl_sources"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    url: Mapped[str] = mapped_column(String(1000), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_true())
+    last_crawled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_status: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    pages: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+class OwlPage(Base):
+    """A page Owl crawled and keeps for search. Kept zerx_owl_keep_days."""
+    __tablename__ = "owl_pages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("owl_sources.id", ondelete="CASCADE"), index=True, nullable=False)
+    url: Mapped[str] = mapped_column(String(1000), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False, server_default="")
+    text: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True, nullable=False)
+
+
 def _upgrade(sync_conn) -> None:
     from pathlib import Path
     from alembic import command

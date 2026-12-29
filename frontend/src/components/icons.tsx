@@ -10,6 +10,7 @@ const paths: Record<string, JSX.Element> = {
   chart: <path d="M5 20V11M10 20V5M15 20v-7M20 20V8" />,
   key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8.5-8.5M16 7l2 2M14 9l1.5 1.5" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  owl: <><circle cx="8.5" cy="11" r="2.6" /><circle cx="15.5" cy="11" r="2.6" /><path d="M12 13.5 11 15h2l-1-1.5M5 5l2.5 3M19 5l-2.5 3M5 9.5V15a7 7 0 0 0 14 0V9.5" /></>,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
   plusBox: <><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M12 8.5v7M8.5 12h7" /></>,
   menu: <path d="M4 8h16M4 16h16" />,

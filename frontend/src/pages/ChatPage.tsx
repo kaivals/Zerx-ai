@@ -68,7 +68,7 @@ export default function ChatPage() {
   const [pickedAgent, setPickedAgent] = useState<number | null>(() => Number(localStorage.getItem('zerx:agent')) || null)
   const [convAgent, setConvAgent] = useState<number | null>(null)  // the open chat's agent
   useEffect(() => { agentsApi.list().then(r => setAgents(r.agents)).catch(() => {}) }, [])
-  const [searchOn, setSearchOn] = useState(false)   // "Web" chip on: every message searches until turned off
+  const [search, setSearch] = useState<'web' | 'owl' | null>(null)  // Web or Owl button on: every message searches with it until turned off
   // Set when our own stream creates a conversation: its messages are already on screen.
   const createdByStreamRef = useRef<number | undefined>(undefined)
 
@@ -245,7 +245,7 @@ export default function ChatPage() {
         refreshUsage()
         loadConversations()
       },
-      searchOn,
+      search,
       activeConvId ? null : pickedAgent
     )
   }
@@ -314,7 +314,7 @@ export default function ChatPage() {
           value={input}
           onChange={e => { setInput(e.target.value); autoResize() }}
           onKeyDown={handleKeyDown}
-          placeholder={searchOn ? 'Search the web…' : fresh ? 'Ask ZERX to do something…' : 'Reply or give ZERX a new task…'}
+          placeholder={search === 'web' ? 'Search the web…' : search === 'owl' ? 'Search with Owl…' : fresh ? 'Ask ZERX to do something…' : 'Reply or give ZERX a new task…'}
           aria-label="Message"
           rows={fresh ? 2 : 1}
           disabled={sending}
@@ -325,9 +325,17 @@ export default function ChatPage() {
             <Icon name="paperclip" size={19} />
           </button>
           {myUsage?.web_search && (
-            <button className={`${styles.toolChip} ${searchOn ? styles.toolOn : ''}`} aria-pressed={searchOn}
-              onClick={() => { setSearchOn(v => !v); textareaRef.current?.focus() }} title="Search the web with every message">
+            <button className={`${styles.toolChip} ${search === 'web' ? styles.toolOn : ''}`} aria-pressed={search === 'web'}
+              onClick={() => { setSearch(v => v === 'web' ? null : 'web'); textareaRef.current?.focus() }}
+              title="Search the whole web with Tavily, every message">
               <Icon name="globe" size={15} /> Web
+            </button>
+          )}
+          {myUsage?.owl_search && (
+            <button className={`${styles.toolChip} ${search === 'owl' ? styles.toolOn : ''}`} aria-pressed={search === 'owl'}
+              onClick={() => { setSearch(v => v === 'owl' ? null : 'owl'); textareaRef.current?.focus() }}
+              title="Search with Owl, ZERX's own search engine, every message">
+              <Icon name="owl" size={15} /> Owl
             </button>
           )}
           <button className={styles.sendBtn} onClick={handleSend} disabled={!input.trim() || sending || uploading}

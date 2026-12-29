@@ -1,0 +1,120 @@
+"""Owl: parses feeds, sitemaps and pages, obeys robots.txt, stays on public addresses, ranks by match and
+freshness; admins add sources, the crawl keeps pages, signed-in users search them."""
+from datetime import datetime, timedelta
+
+import httpx
+
+from src.api import owl, owl_index
+from tests.conftest import _new_user
+from tests.test_registry_cache import make_admin
+
+RSS = b"""<?xml version="1.0"?><rss><channel>
+<item><title>Gold hits record high</title><link>https://news.example/gold</link>
+<pubDate>Mon, 28 Dec 2026 08:00:00 GMT</pubDate><description>&lt;p&gt;Gold rose 2%&lt;/p&gt;</description></item>
+<item><title>Secret page</title><link>https://news.example/private/x</link><pubDate>Mon, 28 Dec 2026 07:00:00 GMT</pubDate></item>
+<item><title>Sneaky</title><link>https://news.example/redirect</link></item>
+</channel></rss>"""
+ATOM = b"""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Owl ships</title>
+<link rel="alternate" href="https://blog.example/owl"/><updated>2026-12-28T10:00:00Z</updated><summary>It crawls.</summary></entry></feed>"""
+SITEMAP = b"""<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://news.example/gold</loc><lastmod>2026-12-28</lastmod></url></urlset>"""
+ARTICLE = ('<html><head><title>Gold | News</title><script>track()</script></head><body><nav>Menu</nav>'
+           '<article><h1>Gold hits record high</h1><p>Gold rose 2% today as buyers rushed in.</p></article></body></html>')
+
+
+def handler(req: httpx.Request) -> httpx.Response:
+    path = req.url.path
+    if path == "/robots.txt":
+        return httpx.Response(200, text="User-agent: *\nDisallow: /private/")
+    if path == "/feed":
+        return httpx.Response(200, content=RSS, headers={"content-type": "application/rss+xml"})
+    if path == "/redirect":
+        return httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})
+    if path == "/gold":
+        return httpx.Response(200, text=ARTICLE, headers={"content-type": "text/html"})
+    if path == "/private/x":
+        raise AssertionError("robots.txt said no")
+    return httpx.Response(404)
+
+
+def mock(monkeypatch):
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: real(*a, **kw) if "transport" in kw
+                        else real(*a, transport=httpx.MockTransport(handler), **kw))
+
+
+def test_parses_rss_atom_sitemap_and_pages():
+    kind, items = owl.parse_feed(RSS)
+    assert kind == "feed" and items[0]["title"] == "Gold hits record high" and items[0]["text"] == "Gold rose 2%"
+    assert items[0]["published"] == datetime(2026, 12, 28, 8)
+    kind, items = owl.parse_feed(ATOM)
+    assert items[0]["url"] == "https://blog.example/owl" and items[0]["published"] == datetime(2026, 12, 28, 10)
+    assert owl.parse_feed(SITEMAP)[0] == "sitemap"
+    page = owl.parse_page("https://news.example/gold", ARTICLE)
+    assert page["title"] == "Gold | News" and page["text"] == "Gold hits record high Gold rose 2% today as buyers rushed in."
+    assert owl.feed_link("https://x.example/a", '<link rel="alternate" type="application/rss+xml" href="/rss">') \
+        == "https://x.example/rss"
+
+
+async def test_crawl_obeys_robots_and_stays_public(monkeypatch):
+    mock(monkeypatch)
+    async with owl.Crawler() as c:
+        pages = await c.crawl("https://news.example/feed")
+    assert [p["url"] for p in pages] == ["https://news.example/gold", "https://news.example/redirect"]
+    assert "rushed in" in pages[0]["text"]  # the full article, not just the feed's line
+    assert pages[1]["text"] == ""  # its redirect to 127.0.0.1 was refused, so nothing from it was read
+
+
+def test_rank_prefers_matches_and_fresh_pages():
+    now = datetime(2026, 12, 29)
+    pages = [{"title": "Gold price today", "text": "gold", "published": now - timedelta(days=6)},
+             {"title": "Gold price today", "text": "gold", "published": now},
+             {"title": "Cricket", "text": "nothing about it", "published": now}]
+    best = owl.rank(pages, "what is the gold price today?", now=now)
+    assert len(best) == 2 and best[0]["published"] == now
+
+
+def test_only_public_addresses():
+    assert owl.public("https://example.com/a")
+    for bad in ("http://localhost:8000", "http://127.0.0.1/", "http://10.0.0.5/", "file:///etc/passwd",
+                "http://169.254.169.254/latest", "http://db.internal/"):
+        assert not owl.public(bad), bad
+
+
+async def test_admin_adds_source_and_users_search(client, monkeypatch):
+    mock(monkeypatch)
+    admin = await _new_user(client)  # (the first user ever is an admin anyway)
+    await make_admin(client, admin)
+    user = await _new_user(client)
+
+    r = await client.post("/api/admin/owl/sources", headers=user, json={"url": "https://news.example/feed"})
+    assert r.status_code == 403
+    assert (await client.post("/api/admin/owl/sources", headers=admin, json={"url": "http://10.0.0.1/"})).status_code == 400
+
+    r = await client.post("/api/admin/owl/sources", headers=admin, json={"url": "https://news.example/feed", "name": "News"})
+    assert r.status_code == 201 and r.json()["pages"] == 1, r.text  # crawled at once; the redirect page had no text
+    assert (await client.post("/api/admin/owl/crawl", headers=admin)).json() == {"added": 0}  # nothing new
+
+    r = await client.get("/api/owl/search", headers=user, params={"q": "gold record"})
+    hits = r.json()["results"]
+    assert hits[0]["url"] == "https://news.example/gold" and "rushed in" in hits[0]["snippet"]
+    assert (await client.get("/api/owl/search", headers=user, params={"q": "cricket"})).json()["results"] == []
+    assert (await client.get("/api/owl/search", params={"q": "gold"})).status_code in (401, 403)
+
+    sources = (await client.get("/api/admin/owl/sources", headers=admin)).json()
+    news = next(s for s in sources if s["url"] == "https://news.example/feed")
+    assert (await client.delete(f"/api/admin/owl/sources/{news['id']}", headers=admin)).status_code == 204
+    assert (await client.get("/api/owl/search", headers=user, params={"q": "gold record"})).json()["results"] == []
+
+
+async def test_admin_makes_another_account_admin(client):
+    admin = await _new_user(client)
+    await make_admin(client, admin)
+    other = await _new_user(client)
+    me = (await client.get("/api/auth/me", headers=other)).json()
+    r = await client.post("/api/admin/users/role", headers=other, json={"email": me["email"], "role": "admin"})
+    assert r.status_code == 403  # a normal user can't
+    r = await client.post("/api/admin/users/role", headers=admin, json={"email": me["email"].upper(), "role": "admin"})
+    assert r.json() == {"email": me["email"], "role": "admin"}
+    assert (await client.get("/api/admin/limits", headers=other)).status_code == 200
+    assert (await client.post("/api/admin/users/role", headers=admin, json={"email": "nobody@example.com", "role": "admin"})).status_code == 404

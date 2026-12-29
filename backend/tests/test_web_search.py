@@ -40,3 +40,48 @@ async def test_live_question_is_searched_and_capped(client, gw, monkeypatch):
 
     await stream(client, h, msg="latest bitcoin price")  # over this user's cap of 2 a day
     assert len(sent) == 2 and "limit is used up" in fakes["p1"].calls[-1].messages[0].content
+
+
+async def test_owl_index_answers_before_tavily(client, gw, monkeypatch):
+    """Owl's own crawled pages are free, so ZERX searches them first and skips Tavily when they match."""
+    from src.models.db import AsyncSessionLocal, OwlPage, OwlSource
+    _, fakes = gw
+    async with AsyncSessionLocal() as db:
+        src = OwlSource(url="https://owl.example/feed-test", name="Test")
+        db.add(src)
+        await db.flush()
+        db.add_all([OwlPage(source_id=src.id, url=f"https://owl.example/sensex-{i}", title=f"Sensex closes higher {i}",
+                            text="The Sensex index closed higher today on bank stocks.") for i in range(2)])
+        await db.commit()
+    tavily = []
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: real(*a, **kw) if "transport" in kw else
+                        real(transport=httpx.MockTransport(lambda r: tavily.append(r) or httpx.Response(500)), **kw))
+    monkeypatch.setattr(settings, "zerx_tavily_api_key", "tvly-test")
+    monkeypatch.setattr(settings, "zerx_own_search", True)
+    h = await _new_user(client)
+    fakes["p1"].outcomes = ["Sensex is up."]
+    await stream(client, h, msg="sensex today")
+    system = fakes["p1"].calls[-1].messages[0].content
+    assert "https://owl.example/sensex-0" in system and "bank stocks" in system and not tavily
+
+
+async def test_owl_button_never_uses_tavily_and_switch_turns_tavily_off(client, gw, monkeypatch):
+    _, fakes = gw
+    hosts = []
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: real(*a, **kw) if "transport" in kw else
+                        real(transport=httpx.MockTransport(lambda r: hosts.append(r.url.host) or httpx.Response(500)), **kw))
+    monkeypatch.setattr(settings, "zerx_tavily_api_key", "tvly-test")
+    monkeypatch.setattr(settings, "zerx_own_search", True)
+    h = await _new_user(client)
+    fakes["p1"].outcomes = ["ok", "ok"]
+    r = await client.post("/api/chat/stream", headers=h, json={"message": "zzqx unknown thing", "owl_search": True})
+    assert r.status_code == 200 and "api.tavily.com" not in hosts and "en.wikipedia.org" in hosts  # Owl live only
+    assert (await client.get("/api/usage/me", headers=h)).json()["owl_search"] is True
+
+    monkeypatch.setattr(settings, "zerx_tavily_on", 0)  # the admin switch
+    assert (await client.get("/api/usage/me", headers=h)).json()["web_search"] is False
+    hosts.clear()
+    await client.post("/api/chat/stream", headers=h, json={"message": "latest bitcoin price"})
+    assert "api.tavily.com" not in hosts

@@ -27,3 +27,10 @@
 .off { color: var(--text-muted); }
 .small { font-size: 0.75rem; color: var(--text-muted); }
 .err { font-family: ui-monospace, monospace; font-size: 0.75rem; color: var(--text-secondary); word-break: break-word; }
+
+.roleForm { display: grid; gap: 0.5rem; margin-bottom: 1.5rem; }
+.roleRow { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.roleInput {
+  flex: 1 1 240px; min-width: 0; font: inherit; font-size: 0.92rem; padding: 0.45rem 0.7rem; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-primary);
+}

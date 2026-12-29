@@ -339,3 +339,21 @@ async def get_trace(trace_id: int, db: AsyncSession = Depends(get_db), _admin: U
     t, email = row
     return {**_trace_row(t, email), "input": t.input, "output": t.output, "error": t.error,
             "request_id": t.request_id, "steps": t.steps, "meta": t.meta}
+
+
+class RoleIn(BaseModel):
+    email: str = Field(..., max_length=255)
+    role: str = Field(..., pattern="^(admin|user)$")
+
+
+@router.post("/users/role")
+async def set_role(body: RoleIn, db: AsyncSession = Depends(get_db), me: User = Depends(get_admin_user)):
+    """Makes an account an admin (no message limit, Admin pages) or a normal user again."""
+    user = (await db.execute(select(User).where(func.lower(User.email) == body.email.strip().lower()))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(404, "No account with that email. Sign up with it first.")
+    if user.id == me.id and body.role != "admin":
+        raise HTTPException(400, "You can't remove your own admin role.")
+    user.role = body.role
+    await db.commit()
+    return {"email": user.email, "role": user.role}
