@@ -118,3 +118,11 @@ async def test_admin_makes_another_account_admin(client):
     assert r.json() == {"email": me["email"], "role": "admin"}
     assert (await client.get("/api/admin/limits", headers=other)).status_code == 200
     assert (await client.post("/api/admin/users/role", headers=admin, json={"email": "nobody@example.com", "role": "admin"})).status_code == 404
+
+
+def test_snippet_keeps_the_matching_sentences():
+    text = ("The weather was mild. Markets opened late. Silver rose to 92,000 rupees a kilo in Ahmedabad. "
+            "Traders expect more gains. Gold stayed flat.")
+    s = owl.snippet(text, "silver price in ahmedabad today", chars=120)
+    assert s.startswith("Silver rose to 92,000 rupees a kilo in Ahmedabad.") and "weather" not in s
+    assert owl.snippet("no sentences match here", "silver", chars=10) == "no sentenc"

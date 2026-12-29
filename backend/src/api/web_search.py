@@ -59,11 +59,11 @@ async def search(db: AsyncSession, user_id: int, query: str, trace, news: bool =
     query = query.strip()[:400]
     results, how = None, "Owl"
     if settings.zerx_own_search and mode != "web":
-        hits = await owl_index.search(db, query, 5)
+        hits = await owl_index.search(db, query, 4)
         if len(hits) >= (1 if mode == "owl" else 2):  # one weak match isn't enough to skip a real web search
-            results = [{"title": h["title"], "url": h["url"],
-                        "content": f"{(h['published'] or h['fetched_at']):%Y-%m-%d %H:%M} UTC · {h['text']}"}
-                       for h in hits]
+            results = [{"title": h["title"], "url": h["url"],  # only the matching sentences: faster, fewer neurons
+                        "content": f"{(h['published'] or h['fetched_at']):%Y-%m-%d %H:%M} UTC · "
+                                   f"{owl.snippet(h['text'], query)}"} for h in hits]
     mine, everyone = await _searches_today(db, user_id)
     from src.models.db import User
     user = await db.get(User, user_id)

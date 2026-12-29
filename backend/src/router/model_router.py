@@ -224,12 +224,20 @@ async def route_and_complete(
     history = [NormalizedMessage(role=m["role"], content=m["content"]) for m in conversation_messages[-20:]]
     after = [NormalizedMessage(role=m["role"], content=m["content"]) for m in scratch or []]
     cap = settings.zerx_user_max_input_tokens_per_request
-    if cap and _estimate_tokens([system, new, *after]) > cap:
+    if cap and _estimate_tokens([new]) > cap:  # only the user's own message (and files) can be "too long"
         raise InputTooLongError(
             f"This message (with its attached files) is too long: about {_estimate_tokens([new])} tokens, "
             f"and the limit is {cap}. Shorten it or attach a smaller file.")
     while cap and history and _estimate_tokens([system, *history, new, *after]) > cap:
         history.pop(0)  # oldest first: recent context matters most
+    # ZERX's own additions (search and tool results) must fit too: cut the agent's tool results, newest last.
+    for m in after:
+        over = _estimate_tokens([system, new, *after]) - cap if cap else 0
+        if over <= 0:
+            break
+        if m.role == "user" and len(m.content) > 300:
+            m.content = m.content[:max(300, len(m.content) - over * 4)] + "\n[cut to fit]"
+    # ponytail: if ZERX's instructions alone still exceed the cap, it sends them anyway rather than refuse the user
     normalized = [system, *history, new, *after]
     estimated = _estimate_tokens(normalized)
 

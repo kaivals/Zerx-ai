@@ -85,3 +85,25 @@ async def test_owl_button_never_uses_tavily_and_switch_turns_tavily_off(client, 
     hosts.clear()
     await client.post("/api/chat/stream", headers=h, json={"message": "latest bitcoin price"})
     assert "api.tavily.com" not in hosts
+
+
+async def test_search_results_never_make_a_short_message_too_long(client, gw, monkeypatch):
+    """ZERX's own search results can be big; the user's 3-word message must still go through, and the agent
+    doesn't search the same message a second time."""
+    from src.models.db import AsyncSessionLocal, OwlPage, OwlSource
+    _, fakes = gw
+    async with AsyncSessionLocal() as db:
+        src = OwlSource(url="https://owl.example/feed-long", name="Long")
+        db.add(src)
+        await db.flush()
+        db.add_all([OwlPage(source_id=src.id, url=f"https://owl.example/silver-{i}", title=f"Silver rate {i}",
+                            text="Silver rate in Ahmedabad today. " * 200) for i in range(4)])
+        await db.commit()
+    monkeypatch.setattr(settings, "zerx_own_search", True)
+    monkeypatch.setattr(settings, "zerx_user_max_input_tokens_per_request", 500)  # below the system prompt alone
+    h = await _new_user(client)
+    fakes["p1"].outcomes = ["Silver is 92,000."]
+    r = await client.post("/api/chat/stream", headers=h, json={"message": "silver rate ahmedabad", "owl_search": True})
+    system = fakes["p1"].calls[-1].messages[0].content
+    assert "too long" not in r.text and "92,000" in r.text and "Silver rate 0" in system
+    assert "- web_search |" not in system  # no second search of the same message

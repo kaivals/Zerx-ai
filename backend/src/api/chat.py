@@ -312,6 +312,8 @@ async def stream_message(
     db.add(user_msg)
     available = {k: v for k, v in (await agent.tools(db, current_user.id)).items()
                  if {"web_search": "web", "read_email": "email"}[k] in act.tools}
+    if "Web search results for" in system_extra:
+        available.pop("web_search", None)  # already searched for this message: a second search only doubles the wait
     await db.commit()
 
     async def event_generator():

@@ -242,6 +242,23 @@ def rank(pages: list[dict], query: str, limit: int = 5, now: datetime | None = N
     return sorted(scored, key=lambda p: p["score"], reverse=True)[:limit]
 
 
+def snippet(text: str, query: str, chars: int = 450) -> str:
+    """The sentences of a page that best match the question, in page order, up to `chars`. A model reads this
+    much faster than the whole page, and on Cloudflare it costs fewer neurons."""
+    words = terms(query)
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text or "") if s.strip()]
+    if not words or not sentences:
+        return (text or "")[:chars]
+    score = [sum(s.lower().count(w) for w in words) for s in sentences]
+    keep, used = set(), 0
+    for i in sorted(range(len(sentences)), key=lambda i: (-score[i], i)):
+        if used >= chars or (score[i] == 0 and keep):
+            break
+        keep.add(i)
+        used += len(sentences[i]) + 1
+    return " ".join(sentences[i] for i in sorted(keep))[:chars]
+
+
 async def live(query: str, news: bool = False) -> list[dict]:
     """Ask Google News (for news) and Wikipedia right now: for questions Owl's own sources don't cover.
     [{title, url, content}]; [] if both fail."""
