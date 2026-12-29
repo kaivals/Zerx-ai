@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     zerx_ollama_models: str = ""  # comma-separated allowlist; empty = every chat-capable local model
     # Workers AI chat models ZERX may route to (comma-separated); others Cloudflare lists are ignored
     zerx_workers_ai_models: str = "@cf/google/gemma-4-26b-a4b-it"
+    zerx_openrouter_models: str = "google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free"  # allowlist; empty = every free model
     # Hard ceiling on ZERX's Workers AI use per UTC day (chat + images). The account's free plan has 10,000,
     # shared with every other project on it: the rest is left for them.
     zerx_workers_ai_neurons_per_day: int = 6000

@@ -101,3 +101,18 @@ async def test_admin_skips_own_chat_limit_but_not_shared_caps(monkeypatch):
             except fair_use.LimitError as e:
                 assert not e.user_level
         await db.rollback()
+
+
+def test_openrouter_routes_only_gemma(fresh_registry, monkeypatch):
+    """ZERX uses only Gemma (the default list): OpenRouter's other free models are dropped and stop routing."""
+    from src.config.settings import Settings, settings
+    monkeypatch.setattr(settings, "zerx_openrouter_models", Settings.model_fields["zerx_openrouter_models"].default)
+    from src.providers.base import DiscoveredModel
+    from src.providers.discovery import _allowed
+    from src.registry.model_registry import apply_discovery, get_model
+    found = [DiscoveredModel("google/gemma-4-26b-a4b-it:free", "Gemma 4", is_free=True),
+             DiscoveredModel("z-ai/glm-5.3:free", "GLM", is_free=True)]
+    apply_discovery("openrouter", found, auto_add=True)  # an older server: every free model was routed
+    apply_discovery("openrouter", _allowed("openrouter", found), auto_add=True)
+    assert get_model("openrouter::google/gemma-4-26b-a4b-it:free").is_eligible_for_routing
+    assert not get_model("openrouter::z-ai/glm-5.3:free").is_eligible_for_routing
