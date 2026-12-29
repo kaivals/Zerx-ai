@@ -396,7 +396,7 @@ export default function ChatPage() {
                 {([
                   ['mail', 'Triage my inbox', 'Summarise & draft replies', 'Summarise my unread emails and draft replies to the important ones'],
                   ['clock', 'Set a reminder', '“Every weekday at 9”', 'Remind me every weekday at 9am to plan my day'],
-                  ['image', 'Make an image', 'Posters, logos, mockups', 'Make a logo for a tea shop called Chai Corner'],
+                  ['image', 'Make an image', 'Logos and posters', 'Make a logo for a tea shop called Chai Corner'],
                   ['sun', 'Plan my day', 'Weather, mail, reminders', "Plan my day: today's weather in Ahmedabad, unread mail and my reminders"],
                 ] as const).map(([icon, name, hint, prompt]) => (
                   <button key={name} className={styles.card} onClick={() => { setInput(prompt); textareaRef.current?.focus() }}>

@@ -68,7 +68,7 @@ export default function AgentPanel({ tick, tab, onTab: setTab, onClose, onTasksR
       <div className={s.hero}>
         <div className={s.avatar}><img src="/icons/icon-192.png" alt="" /></div>
         <h2 className={s.name}>ZERX</h2>
-        <span className={s.status}><Icon name="sun" size={16} /> is {conns.length ? `connected to ${conns.length} AI` : 'ready to help'}</span>
+        <span className={s.status}><Icon name="sun" size={16} /> is {conns.length ? `connected to ${conns.length} AI` : 'on ZERX’s free models'}</span>
       </div>
 
       <div className={s.tabs} role="tablist">

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "ZERX AI Assistant",
   "short_name": "ZERX",
-  "description": "A unified AI assistant powered by a free model pool",
+  "description": "Your personal agent: it chats, reads your mail, keeps reminders and remembers what you tell it.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
