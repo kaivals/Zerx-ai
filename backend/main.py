@@ -107,6 +107,7 @@ from src.api.files import router as files_router
 from src.api.tokens import router as tokens_router
 from src.api.models import router as models_router
 from src.api.owl_index import router as owl_router
+from src.api.owl_api import router as owl_api_router
 
 app.include_router(auth_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
@@ -124,6 +125,7 @@ app.include_router(gmail_router, prefix="/api")
 app.include_router(limits_router, prefix="/api")
 app.include_router(agents_router, prefix="/api")
 app.include_router(owl_router, prefix="/api")
+app.include_router(owl_api_router, prefix="/api")
 
 
 @app.get("/api/health")

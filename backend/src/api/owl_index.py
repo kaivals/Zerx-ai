@@ -116,7 +116,7 @@ async def crawl_forever() -> None:
 
 async def search(db: AsyncSession, query: str, limit: int = 5) -> list[dict]:
     """Owl's own index: best matching pages, newest first among equals."""
-    words = owl.terms(query)[:8]
+    words = [w for w in owl.terms(query) if w not in owl.WEAK][:8] or owl.terms(query)[:8]  # topic words find rows
     if not words:
         return []
     like = [c.ilike(f"%{w}%") for w in words for c in (OwlPage.title, OwlPage.text)]

@@ -19,7 +19,7 @@ from src.auth.security import generate_api_token, hash_api_token
 from src.models.db import APIToken, User
 
 TOKEN_PREFIX = "zerx_"
-ALL_SCOPES = ("chat", "files", "usage")
+ALL_SCOPES = ("chat", "files", "usage", "search")
 DEFAULT_EXPIRY_DAYS = 90
 MAX_EXPIRY_DAYS = 365
 DEFAULT_RATE_LIMIT = 60
@@ -32,6 +32,7 @@ ROUTE_SCOPES = {
     "/api/chat/": "chat",
     "/api/files/": "files",
     "/api/usage/": "usage",
+    "/api/owl/": "search",  # Owl's search API (Tavily-compatible)
     "/api/auth/me": None,  # any valid token may identify itself
 }
 

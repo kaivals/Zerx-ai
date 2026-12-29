@@ -7,7 +7,7 @@ together (about 900 a month), and 10 a day per user. Counted from traces, so res
 
 Owl, ZERX's own search engine (src/api/owl.py, src/api/owl_index.py), goes first: it is free and unlimited.
 If its crawled sources have nothing on the question, Tavily searches the whole web (within the caps). If
-Tavily is off, used up or fails, Owl asks Google News and Wikipedia live. ZERX_OWN_SEARCH turns Owl off.
+Tavily is off, used up or fails, Owl asks Wikipedia live. ZERX_OWN_SEARCH turns Owl off.
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ async def search(db: AsyncSession, user_id: int, query: str, trace, news: bool =
         results, how = await _tavily(query, news), "Tavily"
         trace.data["meta"]["web_search"] = trace.data["meta"].get("web_search", 0) + 1  # counts toward the daily caps
     if results is None and settings.zerx_own_search and mode != "web":
-        results, how = (await owl.live(query, news)) or None, "Owl live"
+        results, how = (await owl.live(query)) or None, "Owl live"
     if results is None:
         limited = tavily_on() and capped and mode != "owl"
         trace.add("Search the web", started, ok=False, kind="tool",

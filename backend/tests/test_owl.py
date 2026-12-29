@@ -173,3 +173,33 @@ async def test_a_page_source_is_reread_each_crawl(client, monkeypatch):
         page = (await db.execute(select(OwlPage).where(OwlPage.source_id == src.id))).scalar_one()
         assert page.text.endswith("Silver 999 150000") and page.title == "Silver price today · RATES"
         assert [h["url"] for h in await owl_index.search(db, "silver price today", 3)] == ["https://rates.example/"]
+
+
+async def test_tavily_shaped_search_and_extract(client, monkeypatch):
+    """A Tavily client works against Owl: same request, same response fields, key in header or body."""
+    from tests.test_tokens import new_token
+    mock(monkeypatch)
+    admin = await _new_user(client)
+    await make_admin(client, admin)
+    assert (await client.post("/api/admin/owl/sources", headers=admin,
+                              json={"url": "https://news.example/feed", "name": "News"})).status_code == 201
+    _, key = await new_token(client, admin, scopes=["search"])
+    _, chat_only = await new_token(client, admin, scopes=["chat"])
+
+    r = await client.post("/api/owl/search", json={"query": "gold record", "max_results": 3, "api_key": key})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert set(body) >= {"query", "answer", "images", "results", "response_time", "request_id"}
+    hit = body["results"][0]
+    assert set(hit) >= {"title", "url", "content", "score", "published_date", "raw_content"}
+    assert "gold" in hit["content"].lower() and 0 < hit["score"] <= 1 and hit["raw_content"] is None
+
+    hdr = {"Authorization": f"Bearer {key}"}
+    assert (await client.post("/api/owl/search", headers=hdr, json={"query": "gold record",
+            "exclude_domains": ["news.example"]})).json()["results"] == []
+    assert (await client.post("/api/owl/search", json={"query": "gold"})).status_code == 401
+    assert (await client.post("/api/owl/search", json={"query": "gold", "api_key": chat_only})).status_code == 403
+
+    r = await client.post("/api/owl/extract", headers=hdr, json={"urls": ["https://news.example/gold", "http://10.0.0.1/"]})
+    assert [x["url"] for x in r.json()["results"]] == ["https://news.example/gold"]
+    assert [x["url"] for x in r.json()["failed_results"]] == ["http://10.0.0.1/"]

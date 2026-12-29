@@ -10,7 +10,7 @@ A source can be an RSS/Atom feed, a sitemap (sitemap.xml, or a sitemap index), o
 page's feed if it has one, else keeps the page itself). Owl follows each site's robots.txt, says who it is
 (OwlBot), only opens public web addresses, and waits on no site longer than a few seconds.
 
-For questions its sources don't cover, `live()` asks Google News and Wikipedia directly.
+For questions its sources don't cover, `live()` asks Wikipedia's API directly.
 
 Needs only httpx: copy this file into another project as it is; storage is up to you (ZERX keeps pages in
 Postgres, see src/api/owl_index.py). Try it:  python -m src.api.owl https://hnrss.org/frontpage "python"
@@ -223,27 +223,30 @@ def terms(query: str) -> list[str]:
     return [w for w in re.findall(r"\w+", query.lower()) if len(w) > 1 and w not in STOP]
 
 
+# Words that say "now" or "a number" but not what about: they help a match, never make one alone.
+WEAK = {"current", "currently", "today", "latest", "now", "price", "prices", "rate", "rates", "news", "live", "new"}
+
+
 def rank(pages: list[dict], query: str, limit: int = 5, now: datetime | None = None) -> list[dict]:
-    """Pages that match at least half the question's words, best first. Title words count 3x, and a page
-    loses half its score every 2 days, so today's news beats last week's."""
+    """Pages that match the question's topic words (all of them for one or two, half for more), best first.
+    Title words count 3x, words like "today" count less, and a page loses half its score every 2 days."""
     words = terms(query)
     if not words:
         return []
+    strong = [w for w in words if w not in WEAK] or words
+    need = len(strong) if len(strong) <= 2 else (len(strong) + 1) // 2
     now = now or datetime.utcnow()
     scored = []
     for p in pages:
         title, body = (p.get("title") or "").lower(), (p.get("text") or "").lower()
-        hits = {w: 3 * title.count(w) + min(body.count(w), 5) for w in words}
-        matched = sum(1 for n in hits.values() if n)
-        if matched * 2 < len(words):
+        hits = {w: (0.3 if w in WEAK else 1) * (3 * title.count(w) + min(body.count(w), 5)) for w in words}
+        matched = sum(1 for w in strong if hits[w])
+        if matched < need:
             continue
         age_days = max(0.0, (now - (p.get("published") or p.get("fetched_at") or now)).total_seconds() / 86400)
-        score = sum(hits.values()) * (matched / len(words)) * 0.5 ** (age_days / 2)
+        score = sum(hits.values()) * (matched / len(strong)) * 0.5 ** (age_days / 2)
         scored.append({**p, "score": round(score, 3)})
     return sorted(scored, key=lambda p: p["score"], reverse=True)[:limit]
-
-
-WEAK = {"current", "currently", "today", "latest", "now", "price", "prices", "rate", "rates", "news", "live", "new"}
 
 
 def snippet(text: str, query: str, chars: int = 450) -> str:
@@ -264,27 +267,19 @@ def snippet(text: str, query: str, chars: int = 450) -> str:
     return text[start:start + chars].strip()
 
 
-async def live(query: str, news: bool = False) -> list[dict]:
-    """Ask Google News (for news) and Wikipedia right now: for questions Owl's own sources don't cover.
-    [{title, url, content}]; [] if both fail."""
+async def live(query: str) -> list[dict]:
+    """Ask Wikipedia right now, for questions Owl's own sources don't cover. [{title, url, content}]; [] on failure.
+    Its robots.txt closes /w/ to crawlers, but Wikimedia's API rules let bots that name themselves use the API,
+    as OwlBot does. (Google News RSS is not used: its robots.txt forbids bots.)"""
     async with Crawler(timeout=10) as c:
-        out = []
-        if news:
-            r = await c.get(f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=en-IN&gl=IN&ceid=IN:en")
-            if r is not None:
-                try:
-                    out = [{"title": x["title"], "url": x["url"],
-                            "content": f"{x['published'] or ''} · {x['text']}"} for x in parse_feed(r.content)[1][:5]]
-                except ET.ParseError:
-                    pass
-        if not out:
-            r = await c.get("https://en.wikipedia.org/w/api.php?" + "&".join(
-                f"{k}={quote_plus(str(v))}" for k, v in
-                {"action": "query", "list": "search", "srsearch": query, "srlimit": 3, "format": "json"}.items()))
-            hits = r.json().get("query", {}).get("search", []) if r is not None else []
-            out = [{"title": h["title"], "content": text_of(h.get("snippet", "")),
-                    "url": f"https://en.wikipedia.org/wiki/{quote_plus(h['title'].replace(' ', '_'))}"} for h in hits]
-        return out
+        try:
+            r = await c.client.get("https://en.wikipedia.org/w/api.php", params={
+                "action": "query", "list": "search", "srsearch": query, "srlimit": 3, "format": "json"})
+            hits = r.json().get("query", {}).get("search", []) if r.status_code == 200 else []
+        except (httpx.HTTPError, ValueError):
+            return []
+        return [{"title": h["title"], "content": text_of(h.get("snippet", "")),
+                 "url": f"https://en.wikipedia.org/wiki/{quote_plus(h['title'].replace(' ', '_'))}"} for h in hits]
 
 
 if __name__ == "__main__":

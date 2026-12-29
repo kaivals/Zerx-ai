@@ -21,7 +21,7 @@ async def test_registration_provisions_default_token(client, alice):
     tokens = (await client.get("/api/tokens", headers=alice)).json()
     assert [t["name"] for t in tokens] == ["Default"]
     t = tokens[0]
-    assert t["scopes"] == ["chat", "files", "usage"] and t["token_prefix"].startswith("zerx_live_")
+    assert t["scopes"] == ["chat", "files", "usage", "search"] and t["token_prefix"].startswith("zerx_live_")
     days = (datetime.fromisoformat(t["expires_at"]) - datetime.utcnow()).days
     assert 88 <= days <= 90
 

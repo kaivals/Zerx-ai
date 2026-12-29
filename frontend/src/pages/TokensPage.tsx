@@ -8,6 +8,9 @@ const fmt = (iso: string | null) => (iso ? new Date(iso + 'Z').toLocaleDateStrin
 
 function example(token: string, scopes: string[]): string {
   const auth = `-H "Authorization: Bearer ${token.slice(0, 16)}…"`
+  if (scopes.includes('search') && !scopes.includes('chat')) {
+    return `curl -X POST ${location.origin}/api/owl/search \\\n  ${auth} \\\n  -H "Content-Type: application/json" \\\n  -d '{"query": "gold price today", "include_answer": true}'`
+  }
   if (scopes.includes('chat')) {
     return `curl -X POST ${location.origin}/api/chat/send \\\n  ${auth} \\\n  -H "Content-Type: application/json" \\\n  -d '{"message": "Hello"}'`
   }

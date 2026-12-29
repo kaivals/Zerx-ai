@@ -389,7 +389,7 @@ export interface ApiTokenCreated {
   api_token: string
 }
 
-export const TOKEN_SCOPES = ['chat', 'files', 'usage'] as const
+export const TOKEN_SCOPES = ['chat', 'files', 'usage', 'search'] as const
 
 export const tokens = {
   list: () => request<ApiToken[]>('GET', '/tokens'),

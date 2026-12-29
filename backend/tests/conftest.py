@@ -18,7 +18,7 @@ os.environ.update({
     "ZERX_ENV": "test",
     "ZERX_SECRET_KEY": "x" * 48,
     "ZERX_USER_CONNECTIONS": "false",  # no live OpenRouter model listing in tests
-    "ZERX_OWN_SEARCH": "false", "ZERX_OWL_CRAWL_MINUTES": "0",  # no live crawling or Google News calls in tests
+    "ZERX_OWN_SEARCH": "false", "ZERX_OWL_CRAWL_MINUTES": "0",  # no live crawling or Wikipedia calls in tests
     "ZERX_OPENROUTER_MODELS": "",  # tests route every free OpenRouter model unless a test narrows it
     # Tests must not pick up a developer's backend/.env (real Google client).
     "ZERX_GOOGLE_CLIENT_ID": "", "ZERX_GOOGLE_CLIENT_SECRET": "",
