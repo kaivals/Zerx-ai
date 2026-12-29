@@ -152,8 +152,12 @@ async def _prepare(db: AsyncSession, user_id: int, conv: Conversation, body: Sen
                       detail=f"{n} email(s) fetched" if "Their latest emails" in mail else "connected; message isn't about email")
         extra += mail
     if "web" in act.tools:
+        asked = (await db.execute(select(Message.content).where(  # the last question, for "give me 1 kg price"
+            Message.conversation_id == conv_id, Message.role == "user", Message.content != body.message)
+            .order_by(Message.id.desc()).limit(1))).scalar_one_or_none() or ""
         extra += await web_search.context(db, user_id, body.message, trace, force=body.web_search or body.owl_search,
-                                          mode="owl" if body.owl_search else "web" if body.web_search else "auto")
+                                          mode="owl" if body.owl_search else "web" if body.web_search else "auto",
+                                          previous=asked)
     return model_message, attachments, images, extra + act.block, act
 
 

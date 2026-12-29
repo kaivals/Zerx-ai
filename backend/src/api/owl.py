@@ -21,10 +21,11 @@ import asyncio
 import html
 import ipaddress
 import logging
+import math
 import re
 import sys
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote_plus, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
@@ -110,11 +111,45 @@ def parse_page(url: str, body: str) -> dict:
     title = re.search(r'(?is)<meta[^>]+property="og:title"[^>]+content="([^"]*)"', body) \
         or re.search(r"(?is)<title[^>]*>(.*?)</title>", body)
     published = re.search(r'(?is)<meta[^>]+property="article:published_time"[^>]+content="([^"]*)"', body)
+    rates = ibja_rates(body) if "ibjarates.com" in url else ""
     body = NOISE.sub(" ", body)
     article = re.search(r"(?is)<article\b.*?</article>", body)
     return {"url": url, "title": text_of(title.group(1)) if title else url,
-            "text": text_of(article.group(0) if article else body)[:TEXT_CHARS],
+            "text": (rates + text_of(article.group(0) if article else body))[:TEXT_CHARS],
             "published": _when(published.group(1)) if published else None}
+
+
+def _inr(n: float) -> str:
+    """Indian digit grouping: 12534500 -> ₹1,25,34,500."""
+    whole = str(int(n + 0.5))  # half up, like IBJA (round() would give 12534 for 12534.5)
+    head, tail = whole[:-3], whole[-3:]
+    while len(head) > 2:
+        head, tail = head[:-2], head[-2:] + "," + tail
+    return "₹" + (head + "," if head else "") + tail
+
+
+def ibja_rates(body: str) -> str:
+    """IBJA's rates table as a sentence with units, so any model reads it right (the page itself shows bare
+    numbers, with "per 10gm / per 1kg" far below). "" if the page's labels change.
+    ponytail: one site-specific reader; add one like it per rates site Owl crawls."""
+    got: dict[str, float] = {}
+    for name, session, value in re.findall(r'id="lbl(\w+?)_(AM|PM)"[^>]*>\s*([\d.]+)', body):
+        if session == "AM" or name not in got:  # PM (evening) rate when published, else the morning one
+            got.setdefault(name, float(value))
+        if session == "PM":
+            got[name] = float(value)
+    g24, g22, ag = got.get("Gold999"), got.get("Gold916"), got.get("Silver999")
+    if not (g24 and ag):
+        return ""
+    day = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=5, minutes=30))).strftime("%d %B %Y")
+    out = (f"Latest IBJA official gold and silver rates, as read on {day} (IST). 24 carat gold (999): "
+           f"{_inr(g24)} per 10 grams, {_inr(g24 / 10)} per gram, {_inr(g24 * 100)} per kg. ")
+    if g22:
+        out += f"22 carat gold (916): {_inr(g22)} per 10 grams, {_inr(g22 / 10)} per gram. "
+    out += (f"Silver (999): {_inr(ag)} per kg, {_inr(ag / 1000)} per gram. These are the national benchmark "
+            "that jewellers across India price from, including Ahmedabad, Mumbai, Delhi and Chennai; they "
+            "exclude 3% GST and making charges. IBJA publishes no rates on weekends and holidays. ")
+    return out
 
 
 def feed_link(page_url: str, body: str) -> str | None:
@@ -225,6 +260,7 @@ def terms(query: str) -> list[str]:
 
 # Words that say "now" or "a number" but not what about: they help a match, never make one alone.
 WEAK = {"current", "currently", "today", "latest", "now", "price", "prices", "rate", "rates", "news", "live", "new"}
+PRICE = {"price", "prices", "rate", "rates"}
 
 
 def rank(pages: list[dict], query: str, limit: int = 5, now: datetime | None = None) -> list[dict]:
@@ -234,17 +270,25 @@ def rank(pages: list[dict], query: str, limit: int = 5, now: datetime | None = N
     if not words:
         return []
     strong = [w for w in words if w not in WEAK] or words
-    need = len(strong) if len(strong) <= 2 else (len(strong) + 1) // 2
+    need = (len(strong) + 1) // 2  # half: "silver price in ahmedabad" may find a national rates page
+    pricey = any(w in PRICE for w in words)
+    whole = {w: re.compile(rf"\b{re.escape(w)}(?:s|es)?\b") for w in words}  # "gold" isn't "golden"
     now = now or datetime.utcnow()
     scored = []
     for p in pages:
         title, body = (p.get("title") or "").lower(), (p.get("text") or "").lower()
-        hits = {w: (0.3 if w in WEAK else 1) * (3 * title.count(w) + min(body.count(w), 5)) for w in words}
+        source = (p.get("source") or "").lower()  # "BBC News · World" answers "world news"
+        hits = {w: (0.3 if w in WEAK else 1) * (3 * len(whole[w].findall(title)) + min(len(whole[w].findall(body)), 5)
+                                               + 2 * len(whole[w].findall(source))) for w in words}
         matched = sum(1 for w in strong if hits[w])
         if matched < need:
             continue
         age_days = max(0.0, (now - (p.get("published") or p.get("fetched_at") or now)).total_seconds() / 86400)
         score = sum(hits.values()) * (matched / len(strong)) * 0.5 ** (age_days / 2)
+        if any(whole[w].search(source) for w in strong):
+            score *= 2  # the question names this source's category: "world news" → BBC World
+        if pricey and any(w in title for w in PRICE) and any(whole[w].search(title + " " + source) for w in strong):
+            score *= 3  # a price question: a rates page beats a story that mentions the metal
         scored.append({**p, "score": round(score, 3)})
     return sorted(scored, key=lambda p: p["score"], reverse=True)[:limit]
 
@@ -257,10 +301,12 @@ def snippet(text: str, query: str, chars: int = 450) -> str:
     if not words or len(text) <= chars:
         return text[:chars]
     low, scores = text.lower(), []
+    # A word all over the page ("RBI" on RBI's site) says little about where the answer is; a rare one ("repo") does.
+    weight = {w: (0.3 if w in WEAK else 1) / (1 + math.log1p(low.count(w) / 3)) for w in words}
     for at in range(0, max(1, len(low) - chars // 2), chars // 4):
         win = low[at:at + chars]
-        score = sum((0.3 if w in WEAK else 1) * (1 + 0.1 * min(win.count(w), 3)) for w in words if w in win)
-        scores.append((score + 0.01 * sum(ch.isdigit() for ch in win), at))  # numbers: what price questions want
+        score = sum(weight[w] * (1 + 0.1 * min(win.count(w), 3)) for w in words if w in win)
+        scores.append((score + 0.01 * min(40, sum(ch.isdigit() for ch in win)), at))  # some numbers: prices
     best = max(sc for sc, _ in scores)
     best_at = next(at for sc, at in scores if sc >= 0.8 * best)  # the earliest good part: pages lead with what's new
     start = text.rfind(" ", 0, best_at) + 1 if best_at else 0  # begin at a whole word

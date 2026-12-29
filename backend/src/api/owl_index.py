@@ -30,28 +30,34 @@ router = APIRouter(tags=["owl"])
 
 # Public news feeds Owl starts with (each checked to answer OwlBot). Admins can remove them or add their own.
 # Before selling search over a publisher's pages, check that publisher's terms for commercial use.
+# Names matter: a question that names a source's category ("world news", "technology") ranks its pages higher.
 DEFAULT_SOURCES = [
-    ("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml"),
-    ("The Hindu · National", "https://www.thehindu.com/news/national/feeder/default.rss"),
-    ("NDTV · Top stories", "https://feeds.feedburner.com/ndtvnews-top-stories"),
-    ("Times of India · Top stories", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
-    ("Indian Express", "https://indianexpress.com/feed/"),
-    ("Mint · Markets", "https://www.livemint.com/rss/markets"),
-    ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
-    ("Hacker News · Front page", "https://hnrss.org/frontpage"),
+    ("BBC News · World news", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+    ("The Hindu · India national news", "https://www.thehindu.com/news/national/feeder/default.rss"),
+    ("NDTV · India top news", "https://feeds.feedburner.com/ndtvnews-top-stories"),
+    ("Times of India · India top news", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
+    ("Indian Express · India news", "https://indianexpress.com/feed/"),
+    ("Mint · Stock market, markets and business news", "https://www.livemint.com/rss/markets"),
+    ("Al Jazeera · World news", "https://www.aljazeera.com/xml/rss/all.xml"),
+    ("Hacker News · Technology front page", "https://hnrss.org/frontpage"),
+    ("TechCrunch · Technology news", "https://techcrunch.com/feed/"),
+    ("The Verge · Technology news", "https://www.theverge.com/rss/index.xml"),
+    ("BBC News · Technology news", "https://feeds.bbci.co.uk/news/technology/rss.xml"),
     ("Gold and silver price today in India (IBJA official rates)", "https://ibjarates.com/"),
+    ("RBI · Repo rate, policy rates and rupee exchange rates today (official)", "https://www.rbi.org.in/"),
 ]
 
 
 async def seed() -> None:
-    """Adds the default sources the first time, and IBJA (added later) to servers that don't have it.
-    ponytail: IBJA comes back after a restart if an admin deletes it; disable it instead of deleting."""
+    """Adds default sources this server doesn't have yet and keeps their names current.
+    ponytail: a default source an admin deletes comes back on restart; disable it instead of deleting."""
     async with AsyncSessionLocal() as db:
-        have = set((await db.execute(select(OwlSource.url))).scalars())
-        if not have:
-            db.add_all(OwlSource(name=n, url=u) for n, u in DEFAULT_SOURCES)
-        elif "https://ibjarates.com/" not in have:  # added after the first release
-            db.add(OwlSource(name=DEFAULT_SOURCES[-1][0], url=DEFAULT_SOURCES[-1][1]))
+        have = {s.url: s for s in (await db.execute(select(OwlSource))).scalars()}
+        for name, url in DEFAULT_SOURCES:
+            if url in have:
+                have[url].name = name
+            else:
+                db.add(OwlSource(name=name, url=url))
         await db.commit()
 
 
@@ -119,10 +125,11 @@ async def search(db: AsyncSession, query: str, limit: int = 5) -> list[dict]:
     words = [w for w in owl.terms(query) if w not in owl.WEAK][:8] or owl.terms(query)[:8]  # topic words find rows
     if not words:
         return []
-    like = [c.ilike(f"%{w}%") for w in words for c in (OwlPage.title, OwlPage.text)]
-    rows = (await db.execute(select(OwlPage).where(or_(*like)).order_by(OwlPage.fetched_at.desc()).limit(400))).scalars()
-    pages = [{"url": p.url, "title": p.title, "text": p.text, "published": p.published_at, "fetched_at": p.fetched_at}
-             for p in rows]
+    like = [c.ilike(f"%{w}%") for w in words for c in (OwlPage.title, OwlPage.text, OwlSource.name)]
+    rows = (await db.execute(select(OwlPage, OwlSource.name).join(OwlSource, OwlSource.id == OwlPage.source_id)
+                             .where(or_(*like)).order_by(OwlPage.fetched_at.desc()).limit(400))).all()
+    pages = [{"url": p.url, "title": p.title, "text": p.text, "published": p.published_at, "fetched_at": p.fetched_at,
+              "source": name} for p, name in rows]
     return owl.rank(pages, query, limit)
 
 

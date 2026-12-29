@@ -28,7 +28,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api import owl, owl_index
+from src.api import owl, owl_index, owl_instant
 from src.auth.dependencies import get_current_user
 from src.models.db import User, get_db
 
@@ -107,14 +107,19 @@ async def search(body: SearchIn, request: Request, db: AsyncSession = Depends(ge
     since = datetime.utcnow() - timedelta(days=days) if days else None
     want, chars = body.max_results, 800 if body.search_depth == "advanced" else 450
 
+    quick = [{**x, "score": 1.0, "published_date": datetime.utcnow().strftime("%a, %d %b %Y %H:%M:%S GMT"),
+              "raw_content": x["content"] if body.include_raw_content else None}
+             for x in await owl_instant.answer(body.query)
+             if _domain_ok(x["url"], body.include_domains, body.exclude_domains)][:want]
     hits = [h for h in await owl_index.search(db, body.query, limit=max(20, want * 3))
             if _domain_ok(h["url"], body.include_domains, body.exclude_domains)
-            and (not since or (h["published"] or h["fetched_at"]) >= since)][:want]
+            and (not since or (h["published"] or h["fetched_at"]) >= since)][:want - len(quick)]
     top = max((h["score"] for h in hits), default=1) or 1
     results = [{"title": h["title"], "url": h["url"], "content": owl.snippet(h["text"], body.query, chars),
                 "score": round(min(1.0, 0.5 + 0.5 * h["score"] / top), 4),
                 "published_date": (h["published"] or h["fetched_at"]).strftime("%a, %d %b %Y %H:%M:%S GMT"),
                 "raw_content": h["text"] if body.include_raw_content else None} for h in hits]
+    results = quick + results
 
     # Not enough from Owl's own sources, or a deep search: ask Wikipedia live and read the top pages.
     if want and (body.search_depth == "advanced" or len(results) < min(want, 2)):

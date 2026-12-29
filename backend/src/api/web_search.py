@@ -20,7 +20,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api import owl, owl_index
+from src.api import owl, owl_index, owl_instant
 from src.config.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -59,11 +59,12 @@ async def search(db: AsyncSession, user_id: int, query: str, trace, news: bool =
     query = query.strip()[:400]
     results, how = None, "Owl"
     if settings.zerx_own_search and mode != "web":
-        hits = await owl_index.search(db, query, 4)
-        if len(hits) >= (1 if mode == "owl" else 2):  # one weak match isn't enough to skip a real web search
-            results = [{"title": h["title"], "url": h["url"],  # only the matching sentences: faster, fewer neurons
-                        "content": f"{(h['published'] or h['fetched_at']):%Y-%m-%d %H:%M} UTC · "
-                                   f"{owl.snippet(h['text'], query)}"} for h in hits]
+        quick = await owl_instant.answer(query)  # weather, currency, crypto, facts: live numbers first
+        hits = await owl_index.search(db, query, 4 - min(len(quick), 2))
+        if quick or len(hits) >= (1 if mode == "owl" else 2):  # one weak match isn't enough to skip a web search
+            results = quick + [{"title": h["title"], "url": h["url"],  # the matching part only: faster, fewer neurons
+                                "content": f"{(h['published'] or h['fetched_at']):%Y-%m-%d %H:%M} UTC · "
+                                           f"{owl.snippet(h['text'], query)}"} for h in hits]
     mine, everyone = await _searches_today(db, user_id)
     from src.models.db import User
     user = await db.get(User, user_id)
@@ -104,9 +105,28 @@ async def _tavily(query: str, news: bool) -> list[dict] | None:
         return None
 
 
-async def context(db: AsyncSession, user_id: int, message: str, trace, force: bool = False, mode: str = "auto") -> str:
+# Words that don't name a topic: a message made only of these continues the last question.
+FOLLOW_UP = {"give", "tell", "show", "me", "more", "about", "it", "that", "this", "its", "those", "them", "kg", "gram",
+             "grams", "per", "ounce", "details", "detail", "explain", "again", "same", "also", "and", "please", "pls",
+             "tomorrow", "yesterday", "why", "how", "much", "many", "only", "just", "then", "what", "which", "rough",
+             "idea", "approx", "approximately", "exact", "full", "summary", "update", "now", "ok", "okay", "yes"}
+
+
+def search_query(message: str, previous: str = "") -> str:
+    """The message, or with a follow-up like "give me 1 kg price" the last question plus it, so the search
+    knows the topic (gold in Ahmedabad) the way a person would."""
+    words = owl.terms(message)
+    if previous and all(w in FOLLOW_UP or w in owl.WEAK or w.isdigit() for w in words):
+        return f"{previous.strip()[:300]} {message}".strip()
+    return message
+
+
+async def context(db: AsyncSession, user_id: int, message: str, trace, force: bool = False, mode: str = "auto",
+                  previous: str = "") -> str:
     """Search results for the system prompt, or "" when the message doesn't need live data.
-    force: the user turned on the Web or Owl button, so search whatever the message says, with that one."""
-    if not enabled() or not (force or LIVE.search(message)):
+    force: the user turned on the Web or Owl button, so search whatever the message says, with that one.
+    previous: the conversation's last question, used when this message is a follow-up without a topic."""
+    query = search_query(message, previous)
+    if not enabled() or not (force or LIVE.search(query)):
         return ""
-    return "\n\n" + await search(db, user_id, message, trace, news=bool(NEWS.search(message)), mode=mode)
+    return "\n\n" + await search(db, user_id, query, trace, news=bool(NEWS.search(query)), mode=mode)

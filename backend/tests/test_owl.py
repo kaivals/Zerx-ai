@@ -74,6 +74,18 @@ def test_rank_prefers_matches_and_fresh_pages():
     assert len(best) == 2 and best[0]["published"] == now
 
 
+def test_price_question_finds_the_rates_page():
+    """The user's real question: a city-less national rates page beats city crime news, and gold isn't golden."""
+    now = datetime(2026, 12, 29)
+    pages = [{"title": "Gold and silver price today in India (IBJA) · RATES", "text": "Silver 999 148850 Gold 999 125345",
+              "published": now},
+             {"title": "Thieves take silver from Ahmedabad shop", "text": "silver jewellery stolen in Ahmedabad", "published": now},
+             {"title": "Metro Golden Line opens in Ahmedabad", "text": "golden line", "published": now}]
+    assert owl.rank(pages, "what is the today silver price in ahmedabad", now=now)[0]["text"].startswith("Silver 999")
+    best = owl.rank(pages, "what is current gold price in ahmedabad", now=now)
+    assert best[0]["text"].startswith("Silver 999") and all("Golden" not in p["title"] or p["score"] < best[0]["score"] for p in best)
+
+
 def test_only_public_addresses():
     assert owl.public("https://example.com/a")
     for bad in ("http://localhost:8000", "http://127.0.0.1/", "http://10.0.0.5/", "file:///etc/passwd",
@@ -203,3 +215,55 @@ async def test_tavily_shaped_search_and_extract(client, monkeypatch):
     r = await client.post("/api/owl/extract", headers=hdr, json={"urls": ["https://news.example/gold", "http://10.0.0.1/"]})
     assert [x["url"] for x in r.json()["results"]] == ["https://news.example/gold"]
     assert [x["url"] for x in r.json()["failed_results"]] == ["http://10.0.0.1/"]
+
+
+def test_ibja_rates_become_a_sentence_with_units():
+    html = ('<title>IBJA</title><span id="lblGold999_AM">125345</span><span id="lblGold999_PM"></span>'
+            '<span id="lblGold916_AM">114816</span><span id="lblSilver999_AM">148850</span>'
+            '<span id="lblSilver999_PM">149000</span><table>Gold 999 125345 Silver 999 148850</table>')
+    text = owl.parse_page("https://ibjarates.com/", html)["text"]
+    assert "24 carat gold (999): ₹1,25,345 per 10 grams, ₹12,535 per gram, ₹1,25,34,500 per kg" in text
+    assert "Silver (999): ₹1,49,000 per kg" in text  # the evening rate once published
+    assert owl.snippet(text, "current gold price in ahmedabad").startswith("Latest IBJA")
+    assert "Latest IBJA" not in owl.parse_page("https://other.example/", html)["text"]
+
+
+async def test_live_answers_weather_currency_crypto(monkeypatch):
+    """Weather, currency and crypto questions get a live number as a sentence with units; others get none."""
+    from src.api import owl_instant
+
+    def api(req: httpx.Request) -> httpx.Response:
+        host, q = req.url.host, dict(req.url.params)
+        if host == "en.wikipedia.org" and q.get("prop") == "coordinates":
+            return httpx.Response(200, json={"query": {"pages": {"1": {"title": q["titles"],
+                                  "coordinates": [{"lat": 23.02, "lon": 72.57}]}}}})
+        if host == "api.met.no":
+            hour = {"instant": {"details": {"air_temperature": 26.4, "relative_humidity": 38, "wind_speed": 3.6}},
+                    "next_1_hours": {"summary": {"symbol_code": "clearsky_day"}, "details": {"precipitation_amount": 0}}}
+            return httpx.Response(200, json={"properties": {"timeseries": [{"data": hour}] * 24}})
+        if host == "api.frankfurter.dev":
+            return httpx.Response(200, json={"date": "2026-12-28", "rates": {q["symbols"]: 93.5}})
+        if host == "api.coinbase.com":
+            return httpx.Response(200, json={"data": {"amount": "4799554" if "INR" in req.url.path else "48741.6"}})
+        return httpx.Response(404)
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: real(*a, transport=httpx.MockTransport(api), **kw))
+
+    [w] = await owl_instant.answer("weather in ahmedabad today")
+    assert "Weather in Ahmedabad" in w["content"] and "26°C, clear sky" in w["content"] and "met.no" in w["url"]
+    [fx] = await owl_instant.answer("dollar to rupee rate today")
+    assert "1 US dollar (USD) = ₹93.50" in fx["content"]
+    [btc] = await owl_instant.answer("bitcoin price")
+    assert "₹47,99,554 / US$48,741.60" in btc["content"]
+    assert await owl_instant.answer("who won the cricket match in mumbai") == []  # "won" isn't a currency here
+    assert await owl_instant.answer("what is the gold price in rupees") == []
+
+
+def test_follow_up_questions_keep_the_topic():
+    from src.api.web_search import search_query
+    gold = "what is the current gold price in ahmedabad"
+    assert search_query("give me 1 kg price", gold) == f"{gold} give me 1 kg price"
+    assert search_query("tell me more", gold).startswith(gold)
+    assert search_query("weather in mumbai", gold) == "weather in mumbai"  # a new topic starts fresh
+    assert search_query("and silver?", gold) == "and silver?"
+    assert search_query("give me 1 kg price") == "give me 1 kg price"
